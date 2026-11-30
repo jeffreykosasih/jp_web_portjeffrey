@@ -1,12 +1,10 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
+import type { Variants } from 'framer-motion';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import {
-  faEllipsis,
-  faTimes,
-} from '@fortawesome/free-solid-svg-icons';
+import { faEllipsis, faArrowLeft } from '@fortawesome/free-solid-svg-icons';
 import { DeviceInfo } from '../lib/types';
-import SideDrawer, { DrawerTitle, DRAWER_COLORS } from './SideDrawer';
+import SideDrawer, { DrawerTitle } from './SideDrawer';
 import {
   faJs,
   faReact,
@@ -163,6 +161,35 @@ const adobeApps: SkillItem[] = [
   },
 ];
 
+// The Tools tab has two views side by side: the tools, and the Other tools
+// to their right. "More tools" slides the tools out to the left and the
+// other tools in from the right (their cards rising one after another); the
+// back arrow slides them the opposite way. `custom` is the direction: 1 to
+// the right-hand view, -1 back.
+const EASE_OUT: [number, number, number, number] = [0.22, 1, 0.36, 1];
+const SLIDE: Variants = {
+  enter: (dir: number) => ({ x: dir * 72, opacity: 0 }),
+  center: {
+    x: 0,
+    opacity: 1,
+    transition: {
+      x: { duration: 0.4, ease: EASE_OUT },
+      opacity: { duration: 0.25 },
+      delayChildren: 0.08,
+      staggerChildren: 0.05,
+    },
+  },
+  exit: (dir: number) => ({
+    x: dir * -72,
+    opacity: 0,
+    transition: { duration: 0.22, ease: 'easeIn' },
+  }),
+};
+const SLIDE_ITEM: Variants = {
+  enter: { opacity: 0, y: 12, scale: 0.96 },
+  center: { opacity: 1, y: 0, scale: 1, transition: { duration: 0.32, ease: 'easeOut' } },
+};
+
 export default function SkillsetPage({
   isVisible,
   onClose,
@@ -172,7 +199,21 @@ export default function SkillsetPage({
   onPlayClickSound,
 }: SkillsetPageProps) {
   const [activeCategory, setActiveCategory] = useState<SkillCategory>('tools');
-  const [showAdobePopup, setShowAdobePopup] = useState(false);
+  // The Adobe apps get a view of their own, slid in from the right
+  const [showOtherTools, setShowOtherTools] = useState(false);
+  const [slideDir, setSlideDir] = useState(1);
+  // Coming back from Other tools, the tools are already known: they slide
+  // back in without replaying their card-by-card entrance
+  const [returning, setReturning] = useState(false);
+  const tabsRef = useRef<HTMLDivElement>(null);
+  const goOtherTools = (open: boolean) => {
+    onPlayClickSound?.();
+    setSlideDir(open ? 1 : -1);
+    setReturning(!open);
+    setShowOtherTools(open);
+    // bring the top of the view (just under the tabs) into sight
+    tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  };
 
   // Unified device type detection (following ProfilePage pattern)
   const getDeviceType = ():
@@ -224,12 +265,11 @@ export default function SkillsetPage({
     const cardGap = isPhoneCard ? '0.875rem' : '1.25rem';
     const cardWidth = `calc((100% - ${cols - 1} * ${cardGap}) / ${cols})`;
     const cardMinHeight = isPhoneCard ? '8.5rem' : '10.5rem';
-    const showMoreButton = activeCategory === 'tools';
 
     return (
       <motion.div
         key={activeCategory}
-        initial={{ opacity: 0, y: 20 }}
+        initial={returning ? false : { opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2, delay: 0.05 }}
         style={{
@@ -246,7 +286,7 @@ export default function SkillsetPage({
         {skills.map((skill, index) => (
           <motion.div
             key={skill.name}
-            initial={{ opacity: 0, y: 10, scale: 1 }}
+            initial={returning ? false : { opacity: 0, y: 10, scale: 1 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{
               duration: 0.3,
@@ -408,11 +448,11 @@ export default function SkillsetPage({
           </motion.div>
         ))}
 
-        {showMoreButton && (
+        {activeCategory === 'tools' && (
           <motion.button
             type='button'
-            aria-haspopup='dialog'
-            initial={{ opacity: 0, y: 10, scale: 1 }}
+            aria-label='More tools: Adobe apps I use now and then'
+            initial={returning ? false : { opacity: 0, y: 10, scale: 1 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{
               duration: 0.3,
@@ -423,7 +463,8 @@ export default function SkillsetPage({
               y: -10,
               transition: { duration: 0.08, ease: 'easeOut' },
             }}
-            onClick={() => setShowAdobePopup(true)}
+            whileTap={{ scale: 0.97 }}
+            onClick={() => goOtherTools(true)}
             style={{
               display: 'flex',
               flexDirection: 'column',
@@ -432,6 +473,7 @@ export default function SkillsetPage({
               padding: '1rem 0.75rem',
               borderRadius: 'var(--radius-lg)',
               backgroundColor: 'rgba(0, 0, 0, 0.2)',
+              color: 'var(--ui-ink)',
               cursor: 'pointer',
               width: cardWidth,
               maxWidth: cardMaxWidth,
@@ -439,7 +481,6 @@ export default function SkillsetPage({
               border: 'none', // no outline, like the other cards
               boxSizing: 'border-box',
               fontFamily: 'inherit',
-              color: 'var(--ui-ink)',
             }}
           >
             {/* Same parts as the other cards: icon tile, name, one line */}
@@ -463,7 +504,7 @@ export default function SkillsetPage({
                 fontWeight: '700',
                 fontFamily: "'Baloo 2', sans-serif",
                 margin: '0 0 0.25rem',
-                color: 'var(--ui-ink)',
+                color: 'inherit',
                 textAlign: 'center',
               }}
             >
@@ -473,7 +514,7 @@ export default function SkillsetPage({
               style={{
                 fontSize: isPhoneCard ? '0.75rem' : '0.8rem',
                 fontFamily: "'Baloo 2', sans-serif",
-                color: 'var(--ui-ink-muted)',
+                color: 'inherit',
                 textAlign: 'center',
                 margin: 0,
                 lineHeight: '1.3',
@@ -487,191 +528,154 @@ export default function SkillsetPage({
     );
   };
 
-  const renderAdobePopup = () => {
+  // The Other tools view: a back arrow, the title, and the Adobe apps
+  const renderOtherTools = () => {
+    const isPhone =
+      deviceType === 'mobile-portrait' || deviceType === 'mobile-landscape';
+    const wideDrawer =
+      !isPhone && typeof window !== 'undefined' && window.innerWidth >= 1200;
     return (
-      <AnimatePresence>
-        {showAdobePopup && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.5 }}
+      <section
+        id='other-tools'
+        aria-labelledby='other-tools-title'
+        style={{
+          width: '100%',
+          maxWidth: '37.5rem',
+          margin: '0 auto',
+          padding: isPhone ? '1rem 0.75rem' : '1.25rem 1rem',
+          borderRadius: 'var(--radius-lg)',
+          backgroundColor: 'rgba(0, 0, 0, 0.14)',
+          boxSizing: 'border-box',
+        }}
+      >
+        {/* Back arrow on the left, title centred */}
+        <motion.div
+          variants={SLIDE_ITEM}
+          style={{
+            display: 'grid',
+            gridTemplateColumns: '2.75rem 1fr 2.75rem',
+            alignItems: 'center',
+            marginBottom: '0.9rem',
+          }}
+        >
+          <motion.button
+            type='button'
+            aria-label='Back to tools'
+            title='Back to tools'
+            onClick={() => goOtherTools(false)}
+            whileHover={{ x: -3 }}
+            whileTap={{ scale: 0.92 }}
+            transition={{ duration: 0.12 }}
+            className='touch-target'
             style={{
-              position: 'fixed',
-              top: 0,
-              left: 0,
-              width: '100vw',
-              height: '100vh',
-              backgroundColor: 'rgba(0, 0, 0, 0.45)',
-              zIndex: 2000,
+              width: '2.75rem',
+              height: '2.75rem',
+              borderRadius: '50%',
+              border: 'none',
+              backgroundColor: 'var(--ui-accent)',
+              color: 'var(--ui-on-accent)',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              padding: '20px',
-            }}
-            onClick={(e) => {
-              if (e.target === e.currentTarget) {
-                setShowAdobePopup(false);
-              }
+              cursor: 'pointer',
             }}
           >
+            <FontAwesomeIcon icon={faArrowLeft} style={{ fontSize: '1.1rem' }} />
+          </motion.button>
+          <h3
+            id='other-tools-title'
+            style={{
+              margin: 0,
+              fontFamily: "'Baloo 2', sans-serif",
+              fontWeight: 800,
+              fontSize: isPhone ? '1.1rem' : '1.25rem',
+              color: 'var(--ui-accent)',
+              textAlign: 'center',
+            }}
+          >
+            Other tools
+          </h3>
+        </motion.div>
+        <div
+          style={{
+            display: 'grid',
+            // four across a wide drawer (half of a 1200px+ window), else two by two
+            gridTemplateColumns: `repeat(${wideDrawer ? 4 : 2}, 1fr)`,
+            gap: isPhone ? '0.6rem' : '0.75rem',
+          }}
+        >
+          {adobeApps.map((app) => (
             <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0.9, opacity: 0 }}
-              transition={{ duration: 0.2 }}
+              key={app.name}
+              variants={SLIDE_ITEM}
+              whileHover={{
+                y: -5,
+                transition: { duration: 0.08, ease: 'easeOut' },
+              }}
               style={{
-                // Same deep panel as the drawers
-                backgroundColor: isDarkMode
-                  ? DRAWER_COLORS.dark.tab
-                  : DRAWER_COLORS.light.tab,
-                border: 'none',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                padding: isPhone ? '0.9rem 0.5rem' : '1.1rem 0.6rem',
                 borderRadius: 'var(--radius-lg)',
-                padding: deviceInfo?.isMobile ? '28px 18px' : '36px 30px',
-                maxWidth: '520px',
-                width: '100%',
-                maxHeight: '80vh',
-                overflow: 'auto',
-                position: 'relative',
-                boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
+                backgroundColor: 'rgba(0, 0, 0, 0.2)',
               }}
             >
-              {/* Close button */}
-              <motion.button
-                onClick={() => setShowAdobePopup(false)}
-                aria-label='Close other tools'
-                whileHover={{ scale: 1.1 }}
-                whileTap={{ scale: 0.9 }}
+              <div
                 style={{
-                  position: 'absolute',
-                  top: '20px',
-                  right: '20px',
-                  width: '40px',
-                  height: '40px',
-                  borderRadius: '50%',
-                  border: 'none', // no outline: the accent colour is on the icon
-                  backgroundColor: 'transparent',
-                  color: 'var(--ui-accent)',
-                  cursor: 'pointer',
+                  width: isPhone ? '2.5rem' : '2.75rem',
+                  height: isPhone ? '2.5rem' : '2.75rem',
+                  borderRadius: 'var(--radius-lg)',
+                  backgroundColor: app.color,
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  transition: 'all 0.15s ease',
+                  marginBottom: '0.6rem',
                 }}
               >
-                <FontAwesomeIcon icon={faTimes} style={{ fontSize: '22px' }} />
-              </motion.button>
-
-              {/* Title */}
-              <h2
-                className='type-display'
-                style={{
-                  fontSize: deviceInfo?.isMobile ? '2.25rem' : '2.75rem',
-                  letterSpacing: '-0.02em',
-                  color: 'var(--ui-accent)',
-                  margin: '0.25rem 0 1.5rem',
-                  textAlign: 'center',
-                }}
-              >
-                Other Tools
-              </h2>
-
-              {/* Adobe apps grid */}
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: deviceInfo?.isMobile
-                    ? 'repeat(2, 1fr)'
-                    : 'repeat(2, 1fr)',
-                  gap: '1rem',
-                }}
-              >
-                {adobeApps.map((app, index) => (
-                  <motion.div
-                    key={app.name}
-                    initial={{ opacity: 0, y: 20 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.3, delay: index * 0.1 }}
-                    whileHover={{
-                      y: -5,
-                      transition: { duration: 0.08, ease: 'easeOut' },
-                    }}
-                    style={{
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'center',
-                      padding: '1rem 0.75rem',
-                      borderRadius: 'var(--radius-lg)',
-                      backgroundColor: 'rgba(0, 0, 0, 0.2)',
-                    }}
-                  >
-                    <div
-                      style={{
-                        width: '2.75rem',
-                        height: '2.75rem',
-                        borderRadius: 'var(--radius-lg)',
-                        backgroundColor: app.color,
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        marginBottom: '0.8rem',
-                      }}
-                    >
-                      <app.icon
-                        style={{
-                          fontSize: '24px',
-                          color: app.textColor || '#ffffff',
-                        }}
-                      />
-                    </div>
-                    <h4
-                      style={{
-                        fontSize: '1rem',
-                        fontWeight: '700',
-                        fontFamily: "'Baloo 2', sans-serif",
-                        margin: '0 0 0.25rem',
-                        color: 'var(--ui-ink)',
-                        textAlign: 'center',
-                      }}
-                    >
-                      {app.name}
-                    </h4>
-                    <p
-                      style={{
-                        fontSize: '0.8rem',
-                        fontFamily: "'Baloo 2', sans-serif",
-                        fontWeight: '400',
-                        color: 'var(--ui-ink-muted)',
-                        textAlign: 'center',
-                        margin: 0,
-                        lineHeight: '1.3',
-                      }}
-                    >
-                      {app.description}
-                    </p>
-                  </motion.div>
-                ))}
+                <app.icon style={{ fontSize: isPhone ? '22px' : '24px', color: app.textColor || '#ffffff' }} />
               </div>
-
-              {/* Footer */}
+              <h4
+                style={{
+                  fontSize: isPhone ? '0.92rem' : '1rem',
+                  fontWeight: '700',
+                  fontFamily: "'Baloo 2', sans-serif",
+                  margin: '0 0 0.25rem',
+                  color: 'var(--ui-ink)',
+                  textAlign: 'center',
+                  lineHeight: 1.2,
+                }}
+              >
+                {app.name}
+              </h4>
               <p
                 style={{
-                  fontSize: deviceInfo?.isMobile ? '0.8rem' : '0.9rem',
+                  fontSize: isPhone ? '0.75rem' : '0.8rem',
                   fontFamily: "'Baloo 2', sans-serif",
-                  fontWeight: '400',
                   color: 'var(--ui-ink-muted)',
                   textAlign: 'center',
                   margin: 0,
-                  marginTop: '25px',
-                  lineHeight: '1.4',
+                  lineHeight: '1.3',
                 }}
               >
-                Not core to my work, but I can use them.
+                {app.description}
               </p>
             </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
+          ))}
+        </div>
+        <motion.p
+          variants={SLIDE_ITEM}
+          style={{
+            margin: '1rem 0 0',
+            fontFamily: "'Baloo 2', sans-serif",
+            fontSize: '0.8rem',
+            color: 'var(--ui-ink-muted)',
+            textAlign: 'center',
+          }}
+        >
+          Not core to my work, but I can use them.
+        </motion.p>
+      </section>
     );
   };
 
@@ -712,6 +716,7 @@ export default function SkillsetPage({
 
             {/* Category buttons */}
             <div
+              ref={tabsRef}
               role='tablist'
               aria-label='Skill type'
               style={{
@@ -726,7 +731,11 @@ export default function SkillsetPage({
               {(Object.keys(skillsData) as SkillCategory[]).map((category) => (
                 <motion.button
                   key={category}
-                  onClick={() => setActiveCategory(category)}
+                  onClick={() => {
+                    setActiveCategory(category);
+                    setShowOtherTools(false);
+                    setReturning(false);
+                  }}
                   role='tab'
                   aria-selected={activeCategory === category}
                   style={getCategoryButtonStyles(category)}
@@ -740,13 +749,36 @@ export default function SkillsetPage({
               ))}
             </div>
 
-            {/* Skills content */}
-            {renderSkillsGrid()}
+            {/* Skills content: the tools, or the Other tools slid in beside them */}
+            <div style={{ width: '100%', overflowX: 'clip' }}>
+              <AnimatePresence mode='wait' initial={false} custom={slideDir}>
+                {activeCategory === 'tools' && showOtherTools ? (
+                  <motion.div
+                    key='other-tools'
+                    custom={slideDir}
+                    variants={SLIDE}
+                    initial='enter'
+                    animate='center'
+                    exit='exit'
+                  >
+                    {renderOtherTools()}
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key='skills'
+                    custom={slideDir}
+                    variants={SLIDE}
+                    initial='enter'
+                    animate='center'
+                    exit='exit'
+                  >
+                    {renderSkillsGrid()}
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </div>
           </motion.div>
 
-
-          {/* Adobe Popup */}
-          {renderAdobePopup()}
     </SideDrawer>
   );
 }

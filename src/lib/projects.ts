@@ -35,9 +35,9 @@ export const projects: Project[] = [
   {
     title: 'Katsu Seiba',
     category: 'web',
-    kind: 'Restaurant website · Concept',
+    kind: 'Japanese restaurant website',
     summary:
-      'Menu, locations and a validated table-booking flow, with booking one tap away from every section.',
+      'A restaurant site built around booking, not atmosphere for its own sake.',
     image: `${IMG}/katsu-seiba.jpg`,
     links: [
       { label: 'Live site', href: 'https://katsuseiba.vercel.app' },
@@ -47,9 +47,9 @@ export const projects: Project[] = [
   {
     title: 'Muscle Memory',
     category: 'web',
-    kind: 'Workout web app · Personal',
+    kind: 'Workout website',
     summary:
-      '42 exercises by muscle group, with search, equipment filters and a daily progress tracker.',
+      'A workout web app for when you can’t decide what to train: open it, pick a muscle group, follow the moves.',
     image: `${IMG}/muscle-memory.jpg`,
     links: [
       { label: 'Live site', href: 'https://musclememo.vercel.app' },
@@ -59,10 +59,10 @@ export const projects: Project[] = [
   {
     title: 'Port Jeffrey',
     category: 'web',
-    kind: '3D portfolio · This site',
+    kind: '3D portfolio website',
     summary:
-      'An island you can explore, with every landmark labelled so the work is never hidden.',
-    image: `${IMG}/port-jeffrey-island.jpg`,
+      'A Three.js island where every project is labelled in the scene — visitors know what they are looking at without opening a menu.',
+    image: `${IMG}/port-jeffrey-island-2611.jpg`,
     links: [caseStudy('port-jeffrey')],
   },
   {
@@ -84,7 +84,7 @@ export const projects: Project[] = [
     category: 'design',
     kind: 'Delivery app · Redesign',
     summary:
-      'Newspaper delivery, redesigned so drivers start a run in two steps, with proof of delivery tied to the right stop.',
+      'Newspaper delivery, redesigned so drivers start a run in two steps — with the map, the list, and proof-of-delivery on the right stop.',
     image: `${IMG}/idriver.jpg`,
     links: [caseStudy('idriver')],
   },
@@ -93,7 +93,7 @@ export const projects: Project[] = [
     category: 'design',
     kind: 'Gym app · Redesign',
     summary:
-      'The member app rebuilt around every visit: scan in, train, and use your perks.',
+      'Redesigned the member app around what members do every visit: scan in, train, and use their perks.',
     image: `${IMG}/revo-fitness.jpg`,
     links: [caseStudy('revo-fitness')],
   },
@@ -102,7 +102,7 @@ export const projects: Project[] = [
     category: 'design',
     kind: 'Parking app · Concept',
     summary:
-      'One app that pays every street-parking operator, so drivers stop installing a new app for every street.',
+      'One app that pays every street-parking operator, so drivers stop installing a new parking app for every street.',
     image: `${IMG}/peter-parking.jpg`,
     links: [caseStudy('peter-parking')],
   },
@@ -111,7 +111,7 @@ export const projects: Project[] = [
     category: 'design',
     kind: 'Finance app · Concept',
     summary:
-      'Most finance apps tell you what you spent. Sigma tells you what you can spend, before you spend it.',
+      'Most finance apps tell you what you spent. Sigma tells you what you can spend — before you spend it.',
     image: `${IMG}/sigma.jpg`,
     links: [caseStudy('sigma')],
   },

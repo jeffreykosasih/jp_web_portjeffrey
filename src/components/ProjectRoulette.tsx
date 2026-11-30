@@ -246,8 +246,10 @@ export default function ProjectRoulette({
     height: '2.75rem',
     borderRadius: '50%',
     border: 'none',
-    background: 'rgba(6, 22, 48, 0.8)',
-    color: '#ffffff',
+    // the accent (white by day, yellow at night) with the panel's colour on
+    // it, like the open page's button
+    background: 'var(--ui-accent)',
+    color: 'var(--ui-on-accent)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'center',

@@ -420,29 +420,9 @@ export default function BurgerMenu({
     };
   };
 
-  // Smaller links that leave the island: the plain case-study site and the CV
-  const getOutboundLinkStyles = (key: string) => {
-    const configs = {
-      'mobile-landscape': { fontSize: 'var(--text-xs)', padding: '0.125rem 0' },
-      'mobile-portrait': { fontSize: 'var(--text-base)', padding: 'var(--space-xs) 0' },
-      tablet: { fontSize: 'var(--text-lg)', padding: 'var(--space-xs) 0' },
-      desktop: { fontSize: 'var(--text-lg)', padding: 'var(--space-xs) 0' },
-    };
-
-    return {
-      display: 'inline-block',
-      color: hoveredOutbound === key ? '#FFEEA9' : isDarkMode ? '#ecdcae' : 'rgba(255, 255, 255, 0.85)',
-      fontWeight: '700',
-      fontFamily: "'Baloo 2', sans-serif",
-      textDecoration: 'none',
-      transition: 'color 0.2s ease',
-      ...configs[deviceType],
-    };
-  };
-
-  // Phones put sound, theme and credits in the menu; then the lower items
-  // become a row of round icon buttons
-  const asButtons = extraActions.length > 0;
+  // The lower items are a row of round icon buttons: Resume everywhere, plus
+  // sound, theme and credits on phones (whose menu then slides fully in)
+  const hasPhoneActions = extraActions.length > 0;
   const getIconButtonStyles = (key: string): React.CSSProperties => {
     const lit = hoveredOutbound === key;
     const accent = isDarkMode ? '#ffd36b' : '#ffffff';
@@ -515,7 +495,7 @@ export default function BurgerMenu({
             initial={{ x: '100%', opacity: 0 }}
             // The panel rests partly off screen; with the icon buttons (phones)
             // it comes all the way in so the row has room
-            animate={{ x: asButtons ? '0%' : '30%', opacity: 1 }}
+            animate={{ x: hasPhoneActions ? '0%' : '30%', opacity: 1 }}
             exit={{ x: '100%', opacity: 0 }}
             transition={{
               type: 'spring',
@@ -568,29 +548,15 @@ export default function BurgerMenu({
                   ? { delay: menuItems.length * 0.12, duration: 0.4, ease: 'easeOut' }
                   : { duration: 0 }
               }
-              style={
-                asButtons
-                  ? {
-                      // Phones: Resume, sound, theme and credits as a row of
-                      // round icon buttons
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      gap: '0.5rem',
-                      width: '100%',
-                      marginTop: deviceType === 'mobile-landscape' ? '0.25rem' : 'var(--space-sm)',
-                      paddingTop: deviceType === 'mobile-landscape' ? '0.5rem' : 'var(--space-md)',
-                      borderTop: '1px solid rgba(255, 255, 255, 0.25)',
-                    }
-                  : {
-                      display: 'flex',
-                      flexDirection: 'column',
-                      alignItems: 'flex-start',
-                      gap: deviceType === 'mobile-landscape' ? '0.125rem' : 'var(--space-xs)',
-                      marginTop: deviceType === 'mobile-landscape' ? '0.25rem' : 'var(--space-sm)',
-                      paddingTop: deviceType === 'mobile-landscape' ? '0.375rem' : 'var(--space-md)',
-                      borderTop: '1px solid rgba(255, 255, 255, 0.25)',
-                    }
-              }
+              style={{
+                display: 'flex',
+                justifyContent: hasPhoneActions ? 'space-between' : 'flex-start',
+                gap: '0.5rem',
+                width: '100%',
+                marginTop: deviceType === 'mobile-landscape' ? '0.25rem' : 'var(--space-sm)',
+                paddingTop: deviceType === 'mobile-landscape' ? '0.5rem' : 'var(--space-md)',
+                borderTop: '1px solid rgba(255, 255, 255, 0.25)',
+              }}
             >
               {outboundLinks.map((link) => (
                 <a
@@ -601,11 +567,11 @@ export default function BurgerMenu({
                   onClick={() => onPlayClickSound?.()}
                   onMouseEnter={() => setHoveredOutbound(link.key)}
                   onMouseLeave={() => setHoveredOutbound(null)}
-                  aria-label={asButtons ? `${link.label} (opens in a new tab)` : undefined}
-                  title={asButtons ? link.label : undefined}
-                  style={asButtons ? getIconButtonStyles(link.key) : getOutboundLinkStyles(link.key)}
+                  aria-label={`${link.label} (opens in a new tab)`}
+                  title={link.label}
+                  style={getIconButtonStyles(link.key)}
                 >
-                  {asButtons ? <FontAwesomeIcon icon={faFileLines} /> : link.label}
+                  <FontAwesomeIcon icon={faFileLines} />
                 </a>
               ))}
               {extraActions.map((action) => (

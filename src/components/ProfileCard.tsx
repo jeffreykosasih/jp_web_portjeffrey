@@ -12,17 +12,12 @@ interface ProfileCardProps {
   avatarUrl?: string;
   iconUrl?: string;
   grainUrl?: string;
-  behindGradient?: string;
   innerGradient?: string;
-  showBehindGradient?: boolean;
   className?: string;
   enableTilt?: boolean;
   name?: string;
   isDarkMode?: boolean; // Keep compatibility with existing prop
 }
-
-const DEFAULT_BEHIND_GRADIENT =
-  'radial-gradient(farthest-side circle at var(--pointer-x) var(--pointer-y),hsla(210,100%,75%,var(--card-opacity)) 4%,hsla(220,100%,65%,calc(var(--card-opacity)*0.85)) 10%,hsla(230,100%,55%,calc(var(--card-opacity)*0.6)) 50%,hsla(240,100%,45%,0) 100%),radial-gradient(35% 52% at 55% 20%,#1e90ffee 0%,#0066ff00 100%),radial-gradient(100% 100% at 50% 50%,#0080ff 1%,#0040ff00 76%),conic-gradient(from 124deg at 50% 50%,#00bfff 0%,#1e90ff 25%,#0080ff 50%,#4169e1 75%,#00bfff 100%)';
 
 const DEFAULT_INNER_GRADIENT =
   'linear-gradient(145deg,rgba(30,144,255,0.9) 0%,rgba(65,105,225,0.8) 50%,rgba(0,128,255,0.7) 100%)';
@@ -57,9 +52,7 @@ const ProfileCardComponent: React.FC<ProfileCardProps> = ({
   avatarUrl = '/assets/images/profile-twelve-apostles.jpg',
   iconUrl,
   grainUrl,
-  behindGradient,
   innerGradient,
-  showBehindGradient = true,
   className = '',
   enableTilt = true,
   name = PROFILE.name,
@@ -247,12 +240,9 @@ const ProfileCardComponent: React.FC<ProfileCardProps> = ({
       ({
         '--icon': iconUrl ? `url(${iconUrl})` : 'none',
         '--grain': grainUrl ? `url(${grainUrl})` : 'none',
-        '--behind-gradient': showBehindGradient
-          ? behindGradient ?? DEFAULT_BEHIND_GRADIENT
-          : 'none',
         '--inner-gradient': innerGradient ?? DEFAULT_INNER_GRADIENT,
       } as React.CSSProperties),
-    [iconUrl, grainUrl, showBehindGradient, behindGradient, innerGradient]
+    [iconUrl, grainUrl, innerGradient]
   );
 
   return (

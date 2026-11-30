@@ -7,8 +7,6 @@ import LazyScene from './components/LazyScene';
 import PageDock, { PhoneButtonBand, SubPage } from './components/PageSwitcher';
 import { DrawerInstantContext } from './components/SideDrawer';
 
-// Length of each half of the fade when switching between pages
-const FADE_MS = 280;
 import ThemeToggle from './components/ThemeToggle';
 import BurgerMenu from './components/BurgerMenu';
 import CreditsButton from './components/CreditsButton';
@@ -136,24 +134,25 @@ function App(): React.JSX.Element {
     }
   };
 
-  // Switching from one open page to another fades the screen out, jumps the
-  // camera and drawer while it's covered, then fades back in
-  const [isFadeCovering, setIsFadeCovering] = useState(false);
+  // Switching from one open page to another: the camera flies to the new
+  // landmark while the panel stays put and its content fades out and the
+  // new page's in (see SideDrawer)
   const [isInstantSwitch, setIsInstantSwitch] = useState(false);
-  const fadeTimers = useRef<number[]>([]);
 
-  const switchPageWithFade = (next: PageName) => {
-    fadeTimers.current.forEach((t) => window.clearTimeout(t));
-    // Set first, so the open drawer already knows to leave without sliding
+  const switchTimers = useRef<number[]>([]);
+
+  const switchPage = (next: PageName) => {
+    switchTimers.current.forEach((t) => window.clearTimeout(t));
+    // Raised first, so the open drawer re-renders knowing it will leave by
+    // fading rather than sliding; the page changes a moment later
     setIsInstantSwitch(true);
-    setIsFadeCovering(true);
-    fadeTimers.current = [
+    switchTimers.current = [
       window.setTimeout(() => {
         setFocusedPage(next);
         setActivePage(next);
-      }, FADE_MS),
-      window.setTimeout(() => setIsFadeCovering(false), FADE_MS + 160),
-      window.setTimeout(() => setIsInstantSwitch(false), FADE_MS * 2 + 400),
+      }, 30),
+      // back to sliding once both fades are over
+      window.setTimeout(() => setIsInstantSwitch(false), 1000),
     ];
   };
 
@@ -162,7 +161,7 @@ function App(): React.JSX.Element {
     if (pageOpenTimer.current) window.clearTimeout(pageOpenTimer.current);
     const next = pageName === 'home' ? null : pageName;
     if (next && activePage && next !== activePage) {
-      switchPageWithFade(next);
+      switchPage(next);
       return;
     }
     setFocusedPage(next);
@@ -181,6 +180,17 @@ function App(): React.JSX.Element {
       reduceMotion ? 0 : 1000
     );
   };
+
+  // Stable handles for the 3D scene: it is memoised, and fresh inline
+  // functions on every render (a sound or menu toggle, say) would re-render
+  // the whole island each time. They always call the latest openPage.
+  const openPageRef = useRef(openPage);
+  openPageRef.current = openPage;
+  const openConnect = useCallback(() => openPageRef.current('connect'), []);
+  const openScenePage = useCallback(
+    (page: string) => openPageRef.current(page as PageName),
+    []
+  );
 
   const closePage = (): void => {
     if (pageOpenTimer.current) window.clearTimeout(pageOpenTimer.current);
@@ -246,8 +256,11 @@ function App(): React.JSX.Element {
       // Display voice: the joined-up script (see .type-display)
       fontFamily: "'Playwrite AU NSW', 'Baloo 2', cursive",
       fontWeight: '400' as const,
-      // White by day, like the page picker; yellow at night. No shadow.
-      color: isDarkMode ? '#ffd36b' : '#ffffff',
+      // The script stops at weight 400; a thin same-colour outline gives it
+      // a little more weight
+      WebkitTextStroke: '0.025em currentColor',
+      // Deep blue by day (over 7:1 on the pale sky), yellow at night. No shadow.
+      color: isDarkMode ? '#ffd36b' : '#0a2d57',
       pointerEvents: 'none' as const,
       userSelect: 'none' as const,
       zIndex: 1000,
@@ -384,12 +397,11 @@ function App(): React.JSX.Element {
                 isDarkMode={isDarkMode}
                 showSea={false}
                 deviceInfo={deviceInfo}
-                onNavigateToConnect={() => openPage('connect')}
-                onNavigateToPage={(page: string) => openPage(page as PageName)}
+                onNavigateToConnect={openConnect}
+                onNavigateToPage={openScenePage}
                 onPlayClickSound={playClickSound}
                 isBurgerMenuOpen={isBurgerMenuOpen}
                 triggerInitialZoom={triggerInitialZoom}
-                snapCamera={isInstantSwitch}
                 focusPage={focusedPage}
                 showHomeButtons={
                   focusedPage === null &&
@@ -556,27 +568,6 @@ function App(): React.JSX.Element {
               />
               </DrawerInstantContext.Provider>
 
-              {/* Fade cover used when switching between pages */}
-              <AnimatePresence>
-                {isFadeCovering && (
-                  <motion.div
-                    key='page-fade'
-                    aria-hidden='true'
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: FADE_MS / 1000, ease: 'easeInOut' }}
-                    style={{
-                      position: 'fixed',
-                      inset: 0,
-                      zIndex: 1700,
-                      backgroundColor: isDarkMode ? '#101c34' : '#0b3a73',
-                      pointerEvents: 'none',
-                    }}
-                  />
-                )}
-              </AnimatePresence>
-
               {/* Portrait phones: a band behind the bottom row of buttons */}
               <PhoneButtonBand
                 freeSide={freeSide}
@@ -649,8 +640,9 @@ function App(): React.JSX.Element {
       {/* Ocean background audio - starts after loading screen */}
       <OceanAudio
         isActive={showMainApp && !isLoading && isWaveSoundOn}
-        canPlay={() => waveSoundOnRef.current}
+        canPlay={isSoundOn}
         volume={0.5}
+        preload={showMainApp && !isLoading}
       />
     </div>
   );

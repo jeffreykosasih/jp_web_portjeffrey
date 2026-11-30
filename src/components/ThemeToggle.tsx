@@ -9,8 +9,11 @@ import {
   getResponsiveIconSize,
   getIconColor,
   createHoverHandlers,
-  type ButtonPosition,
 } from '../lib/buttonUtils';
+import { getButtonSize, getPositioning } from '../lib/responsiveUtils';
+
+// Same gap as between the credits and sound buttons
+const GAP_PX = 12;
 
 interface ThemeToggleProps {
   isDarkMode: boolean;
@@ -32,21 +35,23 @@ export default function ThemeToggle({
 
   if (isHidden) return null;
 
-  const buttonPosition: ButtonPosition = 'bottom-right';
+  // Third in the bottom-left row: credits, sound, then this one
   const buttonStyles = getButtonStyles({
-    position: buttonPosition,
+    position: 'bottom-left',
     isDarkMode,
     isHovered,
     deviceInfo,
   });
 
+  const left =
+    getPositioning(deviceInfo) + 2 * (getButtonSize(deviceInfo) + GAP_PX);
   const iconSize = getResponsiveIconSize(deviceInfo);
   const iconColor = getIconColor(isDarkMode, isHovered);
   const hoverHandlers = createHoverHandlers(setIsHovered);
 
   return (
     <button
-      style={{ ...buttonStyles, ...getDockedStyles(deviceInfo, dock) }}
+      style={{ ...buttonStyles, left: `${left}px`, ...getDockedStyles(deviceInfo, dock) }}
       onClick={onToggle}
       {...hoverHandlers}
       aria-label={isDarkMode ? 'Switch to light mode' : 'Switch to dark mode'}

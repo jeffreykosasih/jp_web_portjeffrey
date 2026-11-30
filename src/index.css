@@ -522,16 +522,25 @@ body {
   color: var(--ui-ink-muted, #c9dbe2);
 }
 
-/* Welcome screen waves: each layer drifts at its own speed */
+/* Welcome screen waves (see OpeningWaves): each layer drifts sideways at
+   its own speed (set inline) and rises and falls on its own rhythm */
+.opening-wave-bob {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  bottom: -12px; /* room to rise without opening a gap at the bottom */
+  animation: opening-wave-bob 7s ease-in-out infinite;
+}
 .opening-wave {
-  animation: opening-wave-drift 14s linear infinite;
-}
-.opening-wave-1 {
-  animation-duration: 10s;
-  animation-direction: reverse;
-}
-.opening-wave-2 {
-  animation-duration: 7s;
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  /* two tiles; never narrower than 1px per unit, so narrow phones keep the
+     same gentle swells instead of squeezing them into steep peaks */
+  width: max(200%, 2880px);
+  height: 100%;
+  animation: opening-wave-drift 30s linear infinite;
 }
 @keyframes opening-wave-drift {
   from {
@@ -541,8 +550,18 @@ body {
     transform: translateX(-50%);
   }
 }
+@keyframes opening-wave-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(var(--bob, -6px));
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .opening-wave {
+  .opening-wave,
+  .opening-wave-bob {
     animation: none;
   }
 }
@@ -762,6 +781,7 @@ body {
 
 .roulette-arrow:hover,
 .roulette-arrow:focus-visible {
-  background: var(--ui-accent) !important;
-  color: var(--ui-on-accent) !important;
+  background: var(--ui-on-accent) !important;
+  color: var(--ui-accent) !important;
+  box-shadow: 0 0 0 3px var(--ui-accent) !important;
 }

@@ -62,7 +62,6 @@ interface LazySceneProps {
   showHomeButtons?: boolean;
   homeButtonsIntroDelayMs?: number;
   focusPage?: string | null;
-  snapCamera?: boolean;
 }
 
 // Simple loading fallback to prevent layout shift
@@ -110,7 +109,6 @@ export default function LazyScene({
   showHomeButtons,
   homeButtonsIntroDelayMs,
   focusPage,
-  snapCamera,
 }: LazySceneProps): React.JSX.Element {
   return (
     <SceneErrorBoundary>
@@ -127,7 +125,6 @@ export default function LazyScene({
           showHomeButtons={showHomeButtons}
           homeButtonsIntroDelayMs={homeButtonsIntroDelayMs}
           focusPage={focusPage}
-          snapCamera={snapCamera}
         />
       </Suspense>
     </SceneErrorBoundary>

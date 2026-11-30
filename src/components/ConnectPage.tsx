@@ -101,7 +101,10 @@ export default function ConnectPage({
         name: formData.name,
         from_name: formData.name,
         from_email: formData.email,
-        to_email: 'jeffreyko1998@gmail.com',
+        // Messages go to the same address as the Email button. EmailJS only
+        // uses this if the template's "To Email" field is {{to_email}}.
+        to_email: PROFILE.email,
+        reply_to: formData.email,
         message: formData.message,
         sent_date: now.toLocaleDateString('en-US', {
           weekday: 'long',

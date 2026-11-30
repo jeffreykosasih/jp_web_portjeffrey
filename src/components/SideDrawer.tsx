@@ -66,9 +66,13 @@ const DRAWER_PADDING: Record<DrawerDevice, string> = {
   desktop: '4.5rem 3rem 3rem',
 };
 
-// True while switching pages under a fade: the drawer appears and leaves
-// in place instead of sliding
+// True while switching from one open page to another: the panel stays in
+// place (no slide) and only its content fades out and the next page's in
 export const DrawerInstantContext = React.createContext(false);
+
+// A page switch: the old content fades out, then the new content fades in
+const SWITCH_FADE_OUT_S = 0.2;
+const SWITCH_FADE_IN_S = 0.3;
 
 // Text and accent colours for everything inside a drawer, as CSS variables:
 // bright mode is blue and white, dark mode is navy and yellow
@@ -161,15 +165,26 @@ export default function SideDrawer({
     '--ui-line': ink.line,
   } as React.CSSProperties;
 
+  // Opening or closing slides the panel in or out. Switching pages keeps both
+  // panels in place: the one leaving stays on top while its content fades
+  // out, then reveals the new one, whose content fades in. (main.tsx raises
+  // the switch flag a moment before changing page, so the leaving drawer has
+  // already taken its fade-out exit when it goes.)
+  const leaveBySwitch = {
+    x: 0,
+    zIndex: ResponsiveValues.zIndex.overlay + 1,
+    transition: { duration: SWITCH_FADE_OUT_S, zIndex: { duration: 0 } },
+  };
+
   return (
     <AnimatePresence>
       {isVisible && (
         <motion.aside
           key={`${label}-drawer`}
           aria-label={label}
-          initial={instant ? { x: 0 } : { x: offscreen }}
+          initial={{ x: instant ? 0 : offscreen }}
           animate={{ x: 0 }}
-          exit={instant ? { opacity: 0, transition: { duration: 0 } } : { x: offscreen }}
+          exit={instant ? leaveBySwitch : { x: offscreen }}
           transition={{ type: 'tween', duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
           style={{
             position: 'fixed',
@@ -278,7 +293,15 @@ export default function SideDrawer({
             }}
           >
             {/* Centred (or top-aligned) when short, scrolls when tall */}
-            <div
+            <motion.div
+              initial={instant ? { opacity: 0 } : false}
+              animate={{
+                opacity: 1,
+                transition: instant
+                  ? { duration: SWITCH_FADE_IN_S, delay: SWITCH_FADE_OUT_S, ease: 'easeOut' }
+                  : { duration: 0 },
+              }}
+              exit={instant ? { opacity: 0, transition: { duration: SWITCH_FADE_OUT_S, ease: 'easeIn' } } : undefined}
               style={{
                 margin: align === 'top' ? '0 0 auto' : 'auto 0',
                 width: '100%',
@@ -286,7 +309,7 @@ export default function SideDrawer({
               }}
             >
               {children}
-            </div>
+            </motion.div>
           </div>
         </motion.aside>
       )}

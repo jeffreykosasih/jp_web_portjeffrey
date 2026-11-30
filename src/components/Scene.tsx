@@ -25,8 +25,6 @@ interface SceneProps {
   homeButtonsIntroDelayMs?: number;
   /** The landmark the camera should zoom to, or null for the island view. */
   focusPage?: string | null;
-  /** Jump straight to the new landmark (used under the page-switch fade) */
-  snapCamera?: boolean;
 }
 
 // ============================================
@@ -298,10 +296,9 @@ function processSceneNode(scene: any, materialProcessor: (material: any) => void
 }
 
 // Layout (screen-left is +x from the island view):
-//   back row: house — lamp — lighthouse — lamp — beach chairs
-//   front: the dog on the dock (between the dock's two lamps), the desk on
-//   the right-hand grass
-// Everything below (models, lamps, labels, click areas, camera) reads from
+//   back row: house — lighthouse — beach chairs
+//   front: the dog on the dock, the desk on the right-hand sand
+// Everything below (models, labels, click areas, camera) reads from
 // this table.
 const LANDMARK = {
   house: { x: 24, z: 10, ground: 0 },
@@ -318,15 +315,6 @@ const LIGHTHOUSE = {
   size: 28,
 };
 
-// A lamp post on each side of the lighthouse, halfway to the house and to the
-// chairs and a little forward so they frame the tower; plus one beside the
-// chairs
-const LAMPS: { position: [number, number, number]; rotation: number }[] = [
-  { position: [(LANDMARK.house.x + LIGHTHOUSE.x) / 2, 0.5, LANDMARK.house.z - 4], rotation: 1 },
-  { position: [(LIGHTHOUSE.x + LANDMARK.chairs.x) / 2, 0.5, LANDMARK.chairs.z - 4], rotation: 5.5 },
-  { position: [LANDMARK.chairs.x - 9, 0.5, LANDMARK.chairs.z - 2], rotation: 5.5 }, // beside the Connect chairs
-];
-
 // Wrap a model so it sits on y=0, is centred on x/z, and its largest side
 // is `size` units. Lets models from different sources share one scale.
 function fitToSize(object: THREE.Object3D, size: number): THREE.Group {
@@ -342,36 +330,126 @@ function fitToSize(object: THREE.Object3D, size: number): THREE.Group {
 
 // Island Terrain Components
 
-// Centres of every lamp bulb (the `Light_Pole_Light` material) in a
-// model's own space, so a glow can sit exactly on the bulb
-function findBulbCentres(root: THREE.Object3D): THREE.Vector3[] {
+// The island model scatters grass clumps, flowers and small rocks over its
+// ground. Under every landmark and prop the ones inside a clear
+// area are taken away so nothing pokes through a model. World x/z and
+// radius. Built on first use: the prop tables are further down this file.
+type ClearArea = { x: number; z: number; radius: number };
+let clearAreas: ClearArea[] | null = null;
+function getClearAreas(): ClearArea[] {
+  if (clearAreas) return clearAreas;
+  const at = (x: number, z: number, radius: number) => ({ x, z, radius });
+  clearAreas = [
+    at(LANDMARK.desk.x, LANDMARK.desk.z, 9),
+    at(LANDMARK.chairs.x, LANDMARK.chairs.z, 8),
+    at(LIGHTHOUSE.x, LIGHTHOUSE.z, 6),
+    at(HAMMOCK.position[0], HAMMOCK.position[2], 6),
+    // props on the ground: a little more than half their size
+    ...ISLAND_PROPS.filter((p) => !p.float && !p.perch && p.file !== 'lighthouse').map((p) =>
+      at(p.position[0], p.position[2], p.size * 0.6 + 1)
+    ),
+  ];
+  return clearAreas;
+}
+const ISLAND_DECORATION = /grass|flower|rock/i;
+// The sand castle model's colour (linear), shaded like the props
+const SAND = new THREE.Color(0.61, 0.27, 0.11);
+const DECORATION_MAX_SIZE = 6; // world units; anything bigger is scenery
+
+const insideClearArea = (p: THREE.Vector3) =>
+  getClearAreas().some((a) => (p.x - a.x) ** 2 + (p.z - a.z) ** 2 < a.radius ** 2);
+
+// Grass clumps and flowers are many small copies of a few shapes: hide the
+// copies inside a clear area. Rocks are all in one merged mesh: drop the
+// separate small rocks (connected groups of triangles) inside one, leaving
+// anything large or joined to the cliffs. The ground is never touched.
+function clearIslandDecorations(root: THREE.Object3D) {
   root.updateMatrixWorld(true);
-  const centres: THREE.Vector3[] = [];
+  const box = new THREE.Box3();
+  const centre = new THREE.Vector3();
+  const size = new THREE.Vector3();
   root.traverse((child: any) => {
-    if (!child.isMesh) return;
-    const mats = Array.isArray(child.material) ? child.material : [child.material];
-    if (!mats.some((m: any) => m?.name === 'Light_Pole_Light')) return;
-    centres.push(new THREE.Box3().setFromObject(child).getCenter(new THREE.Vector3()));
+    if (!child.isMesh || !ISLAND_DECORATION.test(child.name)) return;
+    box.setFromObject(child);
+    box.getSize(size);
+    if (Math.max(size.x, size.y, size.z) <= DECORATION_MAX_SIZE) {
+      child.visible = !insideClearArea(box.getCenter(centre));
+    } else if (/rock/i.test(child.name)) {
+      removeSmallPiecesInClearAreas(child);
+    }
   });
-  return centres;
 }
 
-// Warm light and halo placed on a lit bulb at night
-function BulbGlow({ position }: { position: THREE.Vector3 }) {
-  return (
-    <group position={position}>
-      <pointLight color='#ffc66b' intensity={55} distance={20} decay={1.6} />
-      <sprite scale={[5, 5, 1]}>
-        <spriteMaterial
-          map={getHaloTexture()}
-          transparent
-          depthWrite={false}
-          blending={THREE.AdditiveBlending}
-          opacity={0.65}
-        />
-      </sprite>
-    </group>
-  );
+function removeSmallPiecesInClearAreas(mesh: THREE.Mesh) {
+  const geometry = mesh.geometry;
+  // the geometry is shared by every copy of the model, so this is done once
+  if (geometry.userData.clearedPieces) return;
+  geometry.userData.clearedPieces = true;
+  const pos = geometry.getAttribute('position');
+  const index = geometry.getIndex();
+  const vertexOf = (corner: number) => (index ? index.getX(corner) : corner);
+  const triangles = (index ? index.count : pos.count) / 3;
+
+  // Corners that sit at the same spot join their triangles into one piece
+  const v = new THREE.Vector3();
+  const spot = (vertex: number) => {
+    v.fromBufferAttribute(pos, vertex);
+    return `${v.x.toFixed(3)},${v.y.toFixed(3)},${v.z.toFixed(3)}`;
+  };
+  const trianglesAt = new Map<string, number[]>();
+  for (let t = 0; t < triangles; t++) {
+    for (let k = 0; k < 3; k++) {
+      const key = spot(vertexOf(t * 3 + k));
+      const list = trianglesAt.get(key);
+      if (list) list.push(t);
+      else trianglesAt.set(key, [t]);
+    }
+  }
+
+  const world = (vertex: number) => v.fromBufferAttribute(pos, vertex).applyMatrix4(mesh.matrixWorld);
+  const pieceOf = new Int32Array(triangles).fill(-1);
+  const removed = new Uint8Array(triangles);
+  const pieceBox = new THREE.Box3();
+  const pieceSize = new THREE.Vector3();
+  let pieceCount = 0;
+
+  for (let seed = 0; seed < triangles; seed++) {
+    if (pieceOf[seed] !== -1) continue;
+    // only pieces with a triangle inside a clear area are worth tracing
+    const c = new THREE.Vector3();
+    for (let k = 0; k < 3; k++) c.add(world(vertexOf(seed * 3 + k)));
+    if (!insideClearArea(c.divideScalar(3))) continue;
+
+    const id = pieceCount++;
+    const piece: number[] = [];
+    const queue = [seed];
+    pieceOf[seed] = id;
+    pieceBox.makeEmpty();
+    while (queue.length) {
+      const t = queue.pop()!;
+      piece.push(t);
+      for (let k = 0; k < 3; k++) {
+        const vertex = vertexOf(t * 3 + k);
+        pieceBox.expandByPoint(world(vertex));
+        for (const next of trianglesAt.get(spot(vertex)) ?? []) {
+          if (pieceOf[next] === -1) {
+            pieceOf[next] = id;
+            queue.push(next);
+          }
+        }
+      }
+    }
+    pieceBox.getSize(pieceSize);
+    if (Math.max(pieceSize.x, pieceSize.y, pieceSize.z) <= DECORATION_MAX_SIZE) {
+      for (const t of piece) removed[t] = 1;
+    }
+  }
+
+  const kept: number[] = [];
+  for (let t = 0; t < triangles; t++) {
+    if (!removed[t]) for (let k = 0; k < 3; k++) kept.push(vertexOf(t * 3 + k));
+  }
+  geometry.setIndex(kept);
 }
 
 function SimpleIsland({
@@ -397,15 +475,6 @@ function SimpleIsland({
   };
 
   const clonedScene = useMemo(() => processSceneNode(scene, (material) => {
-    // The dock's built-in lamp is switched on, like the lamp posts
-    if (material.name === 'Light_Pole_Light') {
-      material.color.set('#ffe3a3');
-      material.emissive?.set?.('#ffcf6e');
-      material.emissiveIntensity = isDarkMode ? 2.6 : 0.9;
-      material.toneMapped = false;
-      material.needsUpdate = true;
-      return;
-    }
     // Store original color if not already stored
     if (!material.userData) material.userData = {};
     if (!material.userData.originalColor) {
@@ -440,19 +509,25 @@ function SimpleIsland({
     material.needsUpdate = true;
   }), [scene, isDarkMode]);
 
-  // Tag the island so props can find its ground (the lamp model also has a
-  // node called object_island)
+  // Tag the island so props can find its ground
   if (clonedScene) clonedScene.userData.isIslandGround = true;
 
-  // Where the island's own lamp bulbs are, in world space
-  const islandBulbs = useMemo(() => {
-    if (!clonedScene) return [];
-    const scale = getIslandScale()[0];
-    return findBulbCentres(clonedScene).map((c) =>
-      c.multiplyScalar(scale).add(new THREE.Vector3(0, -2, 0))
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clonedScene, deviceInfo]);
+  // Clear the grass, flowers and rocks from under the landmarks placed on
+  // them (before the first paint, so they never flash up), and hide the
+  // model's own lamp on the dock: at night the lighthouse lights the island
+  React.useLayoutEffect(() => {
+    if (!clonedScene) return;
+    clearIslandDecorations(clonedScene);
+    clonedScene.traverse((child: any) => {
+      if (/^Light_?Pole_?Lamp/i.test(child.name)) child.visible = false;
+      // The ground is sand, the sand castle's colour (the grass clumps share
+      // its material, so only the ground mesh's own copy is recoloured)
+      if (child.isMesh && /^Island_Grass/.test(child.name)) {
+        child.material.color.set(SAND).multiplyScalar(isDarkMode ? 0.28 : 1.25);
+        child.material.needsUpdate = true;
+      }
+    });
+  }, [clonedScene, deviceInfo, isDarkMode]);
 
   // Handle case where scene processing failed
   if (!clonedScene) {
@@ -466,9 +541,6 @@ function SimpleIsland({
         position={[0, -2, 0]}
         scale={getIslandScale()}
       />
-      {/* Night light on the dock's built-in lamp bulb */}
-      {isDarkMode &&
-        islandBulbs.map((bulb, i) => <BulbGlow key={i} position={bulb} />)}
     </group>
   );
 }
@@ -786,6 +858,13 @@ function SimpleTwoChairs({ isDarkMode }: { isDarkMode: boolean }) {
 
 // Which way the house faces (radians); tuned so its front faces the viewer
 const HOUSE_HEADING = 3.14;
+// Both glass materials in the model (Material.003 is the round attic window
+// and the side panes, the same blue as WindowGlass)
+const HOUSE_GLASS = {
+  materials: ['WindowGlass', 'Material.003'],
+  day: '#a8ecff',
+  night: '#ffd27a',
+};
 
 function SimpleHouse({ isDarkMode }: { isDarkMode: boolean }) {
   const { scene } = useGLTF('/models/object_house.glb');
@@ -824,6 +903,17 @@ function SimpleHouse({ isDarkMode }: { isDarkMode: boolean }) {
         // Set material properties for house materials
         if ('roughness' in material) material.roughness = 0.7;
         if ('metalness' in material) material.metalness = 0.1;
+
+        // The window panes shine: a bright sky-blue sheen by day, warm
+        // lamplight from inside at night
+        if (HOUSE_GLASS.materials.includes(material.name) && 'emissive' in material) {
+          const glass = material as THREE.MeshStandardMaterial;
+          glass.color.set(isDarkMode ? HOUSE_GLASS.night : HOUSE_GLASS.day);
+          glass.emissive.set(isDarkMode ? HOUSE_GLASS.night : HOUSE_GLASS.day);
+          glass.emissiveIntensity = isDarkMode ? 1.6 : 0.55;
+          glass.roughness = 0.15;
+          glass.toneMapped = false;
+        }
         material.needsUpdate = true;
       }),
     [scene, isDarkMode]
@@ -852,23 +942,6 @@ function SimpleHouse({ isDarkMode }: { isDarkMode: boolean }) {
       rotation={[0, HOUSE_HEADING, 0]}
     />
   );
-}
-
-// Soft round glow texture for the dog's lamp halo, made once
-let haloTexture: THREE.Texture | null = null;
-function getHaloTexture() {
-  if (haloTexture) return haloTexture;
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 128;
-  const ctx = canvas.getContext('2d')!;
-  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 64);
-  g.addColorStop(0, 'rgba(255, 210, 130, 0.9)');
-  g.addColorStop(0.35, 'rgba(255, 190, 100, 0.35)');
-  g.addColorStop(1, 'rgba(255, 170, 80, 0)');
-  ctx.fillStyle = g;
-  ctx.fillRect(0, 0, 128, 128);
-  haloTexture = new THREE.CanvasTexture(canvas);
-  return haloTexture;
 }
 
 // The dog replaces the stone head (Profile). At night it glows like a lamp.
@@ -1042,12 +1115,15 @@ type IslandProp = {
   position: [number, number, number];
   heading?: number;
   float?: boolean;
-  fire?: boolean; // glows and lights its surroundings at night
+  fire?: boolean; // its flames shine and light the ground around at night
+  perch?: boolean; // sits at its own height (y) instead of on the ground
   beacon?: number; // height of a lighthouse lamp above the ground, in units
 };
 
 // Height of the lighthouse lamp, scaled with the tower
 const BEACON_HEIGHT = 16.2 * (LIGHTHOUSE.size / 20); // 16.2 in the 20-unit model
+// The gull stands on the lighthouse's roof
+const GULL_PERCH_Y = 28;
 
 // Soft round glow (white centre fading to nothing), drawn once and shared
 let glowTexture: THREE.CanvasTexture | null = null;
@@ -1069,8 +1145,9 @@ function getGlowTexture() {
 }
 
 // Lighthouse lamp (night only): the lantern glass shines bright and steady,
-// with a soft glow around it that breathes slowly, and it lights the island
-// around it.
+// with a soft glow around it that breathes slowly, and it lights the whole
+// island from above, the only lamp on it.
+const LIGHTHOUSE_LIGHT = { intensity: 65, reach: 95 };
 function LighthouseBeacon() {
   const glow = useRef<THREE.Sprite>(null);
   const texture = useMemo(() => getGlowTexture(), []);
@@ -1105,10 +1182,61 @@ function LighthouseBeacon() {
           toneMapped={false}
         />
       </sprite>
-      <pointLight color='#ffe2a0' intensity={160} distance={40} decay={1.4} />
+      {/* Its light reaches every corner of the island and the boat: a gentle
+          falloff (decay 1) so the far side is still lit, not just the tower */}
+      <pointLight color='#ffe2a0' intensity={LIGHTHOUSE_LIGHT.intensity} distance={LIGHTHOUSE_LIGHT.reach} decay={1} />
     </group>
   );
 }
+
+// The campfire at night: one unlit material whose palette keeps the fire
+// colours (bright and strongly red, orange or yellow) at full strength and
+// darkens everything else to the night shade. Unlit, so its own firelight
+// warms the ground around it but never the logs or stones.
+const fireNightMaterials = new WeakMap<THREE.Texture, THREE.MeshBasicMaterial | null>();
+function fireNightMaterial(map: THREE.Texture | null | undefined): THREE.MeshBasicMaterial | null {
+  if (!map?.image) return null;
+  if (fireNightMaterials.has(map)) return fireNightMaterials.get(map)!;
+  const image = map.image as CanvasImageSource & { width: number; height: number };
+  const canvas = document.createElement('canvas');
+  canvas.width = image.width;
+  canvas.height = image.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.drawImage(image, 0, 0);
+  const pixels = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const d = pixels.data;
+  for (let i = 0; i < d.length; i += 4) {
+    const max = Math.max(d[i], d[i + 1], d[i + 2]);
+    const min = Math.min(d[i], d[i + 1], d[i + 2]);
+    const saturation = max ? (max - min) / max : 0;
+    const warm = d[i] >= d[i + 1] && d[i + 1] >= d[i + 2]; // red to yellow
+    const flame = warm && max > 215 && saturation > 0.55;
+    if (!flame) {
+      d[i] *= FIRE_NIGHT_SHADE;
+      d[i + 1] *= FIRE_NIGHT_SHADE;
+      d[i + 2] *= FIRE_NIGHT_SHADE * 1.25; // a touch of night blue
+    }
+  }
+  ctx.putImageData(pixels, 0, 0);
+  const night = new THREE.CanvasTexture(canvas);
+  night.flipY = map.flipY;
+  night.colorSpace = map.colorSpace;
+  night.magFilter = map.magFilter;
+  night.minFilter = map.minFilter;
+  night.wrapS = map.wrapS;
+  night.wrapT = map.wrapT;
+  night.channel = map.channel;
+  // same placement on the palette (models may carry a texture transform)
+  night.offset.copy(map.offset);
+  night.repeat.copy(map.repeat);
+  night.center.copy(map.center);
+  night.rotation = map.rotation;
+  const material = new THREE.MeshBasicMaterial({ map: night, toneMapped: false });
+  fireNightMaterials.set(map, material);
+  return material;
+}
+const FIRE_NIGHT_SHADE = 0.3;
 
 const ISLAND_PROPS: IslandProp[] = [
   // lighthouse in the middle of the back row (see LIGHTHOUSE)
@@ -1121,12 +1249,12 @@ const ISLAND_PROPS: IslandProp[] = [
   // campfire and tiki head in the front middle
   { file: 'campfire', size: 5, position: [8, 0, -15], fire: true },
   { file: 'tiki', size: 5, position: [14, 0, -10], heading: 3.4 },
-  // sand castle on the front left, a gull by the house
-  { file: 'sandcastle', size: 5, position: [20, 0, -23], heading: 3.3 },
-  { file: 'gull', size: 2.8, position: [24, 0, -15], heading: 2.4 },
-  // beach ball on the front right grass, chest by the hammock
+  // sand castle on the front left grass, a gull on top of the lighthouse
+  { file: 'sandcastle', size: 5, position: [15, 0, -20], heading: 3.3 },
+  { file: 'gull', size: 2.8, position: [LIGHTHOUSE.x, GULL_PERCH_Y, LIGHTHOUSE.z], heading: 2.4, perch: true },
+  // beach ball on the front right grass, chest on the right-hand grass
   { file: 'beachball', size: 1.4, position: [-3, 0, -6] },
-  { file: 'chest', size: 3.2, position: [-31, 0, -13], heading: 3.6 },
+  { file: 'chest', size: 3.2, position: [-27, 0, -8], heading: 3.6 }, // clear of the palm trunk
   // crab on the front right grass, life ring on the dock deck
   { file: 'crab', size: 2, position: [-22, 0, -26], heading: 3.0 },
   { file: 'lifering', size: 2.4, position: [0.5, 0, -37] },
@@ -1157,17 +1285,24 @@ function IslandPropModel({
   useEffect(() => {
     object.traverse((child: any) => {
       if (!child.isMesh) return;
-      shadeForTime(child.material, isDarkMode);
-      if (prop.fire && child.material.emissive) {
-        child.material.emissive.set(isDarkMode ? '#ff9a3c' : '#000000');
-        child.material.emissiveIntensity = isDarkMode ? 0.9 : 0;
+      if (prop.fire) {
+        // Only the flames shine at night (see fireNightMaterial)
+        if (!child.userData.dayMaterial) child.userData.dayMaterial = child.material;
+        const night = isDarkMode ? fireNightMaterial(child.userData.dayMaterial.map) : null;
+        child.material = night ?? child.userData.dayMaterial;
+        if (child.material !== night) shadeForTime(child.material, isDarkMode);
+        return;
       }
+      shadeForTime(child.material, isDarkMode);
     });
   }, [object, isDarkMode, prop.fire]);
 
   const refs = useRef<(THREE.Object3D | null)[]>([]);
   const beaconRef = useRef<THREE.Group>(null);
-  const spots = useMemo(() => (prop.float ? [] : [{ position: prop.position }]), [prop]);
+  const spots = useMemo(
+    () => (prop.float || prop.perch ? [] : [{ position: prop.position }]),
+    [prop]
+  );
   useSnapToGround(refs, spots);
   useFrame(({ clock }) => {
     const obj = refs.current[0];
@@ -1213,110 +1348,6 @@ function IslandProps({ isDarkMode }: { isDarkMode: boolean }) {
         <IslandPropModel key={prop.file} prop={prop} index={i} isDarkMode={isDarkMode} />
       ))}
     </>
-  );
-}
-
-function SimpleIslandLamp({
-  isDarkMode,
-  position = [0, 0, 0],
-  rotation,
-  deviceInfo,
-}: {
-  isDarkMode: boolean;
-  position?: [number, number, number];
-  rotation?: [number, number, number];
-  deviceInfo?: any;
-}) {
-  const { scene } = useGLTF('/models/object_island_lamp.glb');
-
-  // Use the same scale calculation as the island for consistency
-  const getLampScale = () => {
-    if (deviceInfo?.isLandscapeMobile) {
-      return [0.51, 0.51, 0.51] as [number, number, number];
-    } else if (deviceInfo?.isMobile) {
-      return [0.55, 0.55, 0.55] as [number, number, number];
-    } else if (deviceInfo?.isTablet) {
-      return [0.52, 0.52, 0.52] as [number, number, number];
-    } else {
-      return [0.5, 0.5, 0.5] as [number, number, number];
-    }
-  };
-
-  const clonedScene = useMemo(() => processSceneNode(scene, (material) => {
-    // The bulb is switched on: lit softly by day, brightly at night
-    if (material.name === 'Light_Pole_Light') {
-      material.color.set('#ffe3a3');
-      material.emissive?.set?.('#ffcf6e');
-      material.emissiveIntensity = isDarkMode ? 2.6 : 0.9;
-      material.toneMapped = false;
-      material.needsUpdate = true;
-      return;
-    }
-    // Store original color if not already stored - same as island processing
-    if (!material.userData) material.userData = {};
-    if (!material.userData.originalColor) {
-      const brightness = material.color.r + material.color.g + material.color.b;
-      const isOverBright =
-        brightness > 2.8 ||
-        (material.color.r > 0.95 &&
-          material.color.g > 0.95 &&
-          material.color.b > 0.95);
-
-      material.userData.originalColor = isOverBright
-        ? { r: 0.6, g: 0.5, b: 0.4 } // Fallback color for overbright materials
-        : {
-            r: material.color.r,
-            g: material.color.g,
-            b: material.color.b,
-          };
-    }
-
-    const { r, g, b } = material.userData.originalColor;
-    material.color.setRGB(r, g, b);
-
-    if (isDarkMode) {
-      material.color.multiplyScalar(0.15);
-    } else {
-      material.color.multiplyScalar(1.4);
-    }
-
-    // Set material properties for natural terrain - same as island
-    if ('roughness' in material) material.roughness = 0.8;
-    if ('metalness' in material) material.metalness = 0.0;
-    material.needsUpdate = true;
-  }), [scene, isDarkMode]);
-
-  // The bulb hangs off the lamp's arm; find it so the glow sits on it
-  const lampBulbs = useMemo(() => {
-    if (!clonedScene) return [];
-    const scale = getLampScale()[0];
-    return findBulbCentres(clonedScene).map((c) => c.multiplyScalar(scale));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clonedScene, deviceInfo]);
-
-  // Handle case where scene processing failed
-  if (!clonedScene) {
-    return (
-      <group position={position}>
-        <mesh>
-          <cylinderGeometry args={[0.5, 0.5, 4]} />
-          <meshStandardMaterial
-            color={isDarkMode ? '#444444' : '#888888'}
-            roughness={0.7}
-            metalness={0.1}
-          />
-        </mesh>
-      </group>
-    );
-  }
-
-  return (
-    <group position={position} rotation={rotation}>
-      <primitive object={clonedScene} scale={getLampScale()} />
-      {/* At night the bulb lights the ground around it */}
-      {isDarkMode &&
-        lampBulbs.map((bulb, i) => <BulbGlow key={i} position={bulb} />)}
-    </group>
   );
 }
 
@@ -1700,7 +1731,6 @@ function AnimatedCamera({
   triggerInitialZoom = false,
   focusPage = null,
   previewPage = null,
-  snap = false,
   onHomeChange,
 }: {
   deviceInfo?: any;
@@ -1709,7 +1739,6 @@ function AnimatedCamera({
   /** Phones: the page chosen on the island view, whose landmark the camera
    * frames close up while no page is open */
   previewPage?: string | null;
-  snap?: boolean;
   /** Called with true once the camera has settled on the island view, and
    * false as soon as it starts moving away (or toward it) */
   onHomeChange?: (atHome: boolean) => void;
@@ -1849,8 +1878,7 @@ function AnimatedCamera({
     if (tw.key !== key) {
       tw.key = key;
       tw.duration = introDone.current ? 1.4 : 3;
-      // Under the page-switch fade the camera jumps straight there
-      tw.elapsed = snap ? tw.duration : 0;
+      tw.elapsed = 0;
       tw.fromPos.copy(camera.position);
       tw.fromLook.copy(lookAt.current);
       tw.fromFilm = camera.filmOffset;
@@ -1936,7 +1964,6 @@ function SceneComponent({
   showHomeButtons = true,
   homeButtonsIntroDelayMs = 0,
   focusPage = null,
-  snapCamera = false,
 }: SceneProps) {
   const [sceneLoaded, setSceneLoaded] = useState(false);
   // Labels wait until the camera has settled on the island view
@@ -2176,17 +2203,6 @@ function SceneComponent({
           <SimpleHammock isDarkMode={isDarkMode} />
           <IslandProps isDarkMode={isDarkMode} />
 
-          {/* Lamp posts (non-interactive), lit at night */}
-          {LAMPS.map((lamp, i) => (
-            <SimpleIslandLamp
-              key={`lamp${i}-${isDarkMode}`}
-              isDarkMode={isDarkMode}
-              position={lamp.position}
-              rotation={[0, lamp.rotation, 0]}
-              deviceInfo={deviceInfo}
-            />
-          ))}
-
           {/* Boat (non-interactive) */}
           <SimpleBoat
             isDarkMode={isDarkMode}
@@ -2215,7 +2231,6 @@ function SceneComponent({
           triggerInitialZoom={triggerInitialZoom}
           focusPage={focusPage}
           previewPage={homePick}
-          snap={snapCamera}
         />
 
         <DockTracker onMove={setDockOnScreen} paused={!!focusPage} />
@@ -2233,7 +2248,6 @@ useGLTF.preload('/models/object_dog.glb');
 useGLTF.preload('/models/object_hammock.glb');
 ISLAND_PROPS.forEach((p) => useGLTF.preload(`/models/props/${p.file}.glb`));
 useGLTF.preload('/models/object_computer_desk.glb');
-useGLTF.preload('/models/object_island_lamp.glb');
 useGLTF.preload('/models/object_cloud_puffy.glb');
 useGLTF.preload('/models/object_cloud_stylized.glb');
 // object_ocean_waves.glb is not preloaded: SimpleOceanWaves only renders when showSea is on, and loads it then

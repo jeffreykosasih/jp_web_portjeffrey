@@ -18,16 +18,56 @@ const BUTTON_DELAY = 600; // shortly after title appears
 // (see Tide in main) takes over in the same blue
 const TRANSITION_DURATION = 850;
 
-// Three layers of waves rolling along the bottom of the welcome screen.
-// Each path repeats every half width, so sliding it by 50% loops seamlessly.
-// On the way out (`leaving`) the waves ebb away, sinking down one layer after
-// another from the front.
+// The swell along the bottom of the welcome screen. Each layer's surface is
+// a mix of a few swells of different lengths, so no two crests match; every
+// length divides the 1440-unit tile, so a layer drawn two tiles wide and slid
+// by half its width loops without a seam. Layers drift at their own slow
+// speeds (one against the others) and rise and fall on their own rhythm, the
+// back ones a little hazier. No foam lines: plain layered water.
+// On the way out (`leaving`) they ebb away, sinking from the front.
+const WAVE_TILE = 1440;
+const WAVE_VIEW_HEIGHT = 200;
+
+type WaveLayer = {
+  /** surface height above the bottom, as a share of the view */
+  level: number;
+  /** [cycles per tile, amplitude in view units, phase] */
+  swells: [number, number, number][];
+  driftS: number;
+  reverse?: boolean;
+  bobS: number;
+  bobPx: number;
+};
+
+const WAVE_LAYERS: WaveLayer[] = [
+  { level: 0.68, swells: [[1, 16, 0.4], [3, 7, 2.1], [5, 3, 0.9]], driftS: 46, bobS: 9, bobPx: 5 },
+  { level: 0.54, swells: [[2, 13, 1.3], [3, 6, 4.0], [7, 2.5, 0.2]], driftS: 34, reverse: true, bobS: 7.5, bobPx: 6 },
+  { level: 0.4, swells: [[1, 11, 2.6], [4, 7, 0.7], [6, 3, 3.3]], driftS: 26, bobS: 6.5, bobPx: 7 },
+  { level: 0.26, swells: [[2, 10, 5.1], [3, 6, 1.7], [5, 3.5, 4.4], [8, 1.5, 2.2]], driftS: 20, bobS: 5.5, bobPx: 8 },
+];
+
+// The surface across two tiles, as points (x, y) in view units
+function waveSurface(layer: WaveLayer): [number, number][] {
+  const points: [number, number][] = [];
+  const base = WAVE_VIEW_HEIGHT * (1 - layer.level);
+  for (let x = 0; x <= WAVE_TILE * 2; x += 16) {
+    const y = layer.swells.reduce(
+      (sum, [cycles, amp, phase]) => sum + amp * Math.sin((2 * Math.PI * cycles * x) / WAVE_TILE + phase),
+      base
+    );
+    points.push([x, Math.round(y * 10) / 10]);
+  }
+  return points;
+}
+
 function OpeningWaves({ isDarkMode, leaving = false }: { isDarkMode: boolean; leaving?: boolean }) {
-  const layers = isDarkMode
-    ? ['#1c2f55', '#22396a', '#2b467c']
-    : ['#1a5fa6', '#2b77c0', '#3f91d8'];
-  const wave =
-    'M0,60 C120,22 240,22 360,60 C480,98 600,98 720,60 C840,22 960,22 1080,60 C1200,98 1320,98 1440,60 L1440,120 L0,120 Z';
+  // back to front: hazier and lighter behind, richer in front
+  const colors = isDarkMode
+    ? [['#22385f', '#1a2c4d'], ['#253f6e', '#1c3159'], ['#2c4b80', '#213a66'], ['#355890', '#284574']]
+    : [['#3e86cc', '#2a6fb4'], ['#3a8bd2', '#2774bd'], ['#4697dc', '#2d7ec6'], ['#58a6e4', '#3a8ad0']];
+  const surfaces = React.useMemo(() => WAVE_LAYERS.map(waveSurface), []);
+  const id = React.useId();
+
   return (
     <div
       aria-hidden='true'
@@ -42,29 +82,49 @@ function OpeningWaves({ isDarkMode, leaving = false }: { isDarkMode: boolean; le
         zIndex: 0,
       }}
     >
-      {layers.map((color, i) => (
-        <div
-          key={color}
-          className={leaving ? 'opening-wave-layer opening-wave-layer--out' : 'opening-wave-layer'}
-          // the front (last) layer leaves first
-          style={{ '--d': `${(layers.length - 1 - i) * 90}ms` } as React.CSSProperties}
-        >
-          <svg
-            className={`opening-wave opening-wave-${i}`}
-            viewBox='0 0 1440 120'
-            preserveAspectRatio='none'
-            style={{
-              position: 'absolute',
-              left: 0,
-              bottom: 0,
-              width: '200%',
-              height: `${100 - i * 22}%`,
-            }}
+      {WAVE_LAYERS.map((layer, i) => {
+        const points = surfaces[i];
+        const line = points.map(([x, y], k) => `${k ? 'L' : 'M'}${x},${y}`).join(' ');
+        const fill = `${line} L${WAVE_TILE * 2},${WAVE_VIEW_HEIGHT} L0,${WAVE_VIEW_HEIGHT} Z`;
+        const gradient = `${id}-wave-${i}`;
+        return (
+          <div
+            key={i}
+            className={leaving ? 'opening-wave-layer opening-wave-layer--out' : 'opening-wave-layer'}
+            // the front (last) layer leaves first
+            style={{ '--d': `${(WAVE_LAYERS.length - 1 - i) * 90}ms` } as React.CSSProperties}
           >
-            <path d={wave} fill={color} />
-          </svg>
-        </div>
-      ))}
+            <div
+              className='opening-wave-bob'
+              style={
+                {
+                  '--bob': `${-layer.bobPx}px`,
+                  animationDuration: `${layer.bobS}s`,
+                  animationDelay: `${-i * 1.3}s`,
+                } as React.CSSProperties
+              }
+            >
+              <svg
+                className='opening-wave'
+                viewBox={`0 0 ${WAVE_TILE * 2} ${WAVE_VIEW_HEIGHT}`}
+                preserveAspectRatio='none'
+                style={{
+                  animationDuration: `${layer.driftS}s`,
+                  animationDirection: layer.reverse ? 'reverse' : 'normal',
+                }}
+              >
+                <defs>
+                  <linearGradient id={gradient} x1='0' y1='0' x2='0' y2='1'>
+                    <stop offset='0%' stopColor={colors[i][0]} />
+                    <stop offset='100%' stopColor={colors[i][1]} />
+                  </linearGradient>
+                </defs>
+                <path d={fill} fill={`url(#${gradient})`} />
+              </svg>
+            </div>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -405,6 +465,9 @@ export default function AppLoadingScreen({
                       display: 'block',
                       fontFamily: "'Playwrite AU NSW', 'Baloo 2', cursive",
                       fontWeight: 400,
+                      // The script stops at weight 400; a same-colour
+                      // outline thickens it
+                      WebkitTextStroke: '0.04em currentColor',
                       fontSize: '0.95em',
                       letterSpacing: 0,
                       lineHeight: 1.6,
