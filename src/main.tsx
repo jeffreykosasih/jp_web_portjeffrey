@@ -18,7 +18,7 @@ import PortfolioPage from './components/PortfolioPage';
 import ConnectPage from './components/ConnectPage';
 import AppLoadingScreen from './components/AppLoadingScreen';
 import { Tide, WriteOn } from './components/Letters';
-import ClickSpark from './components/ClickSpark';
+import RotatePhone from './components/RotatePhone';
 
 import OceanAudio from './components/OceanAudio';
 import useDeviceDetection from './hooks/useDeviceDetection';
@@ -58,6 +58,9 @@ function App(): React.JSX.Element {
   // the dock, the four page buttons along the bottom, and sound, theme and
   // credits moved into the burger menu. Tablets and computers are unchanged.
   const isPhone = deviceInfo.isMobile || deviceInfo.isLandscapeMobile;
+  // Phones are portrait only: on its side a phone gets a note to turn it
+  // upright, and the island stops drawing behind it
+  const phoneOnItsSide = deviceInfo.isPhoneOnItsSide;
 
   const getInitialTheme = (): boolean => {
     const currentHour = new Date().getHours();
@@ -88,23 +91,16 @@ function App(): React.JSX.Element {
     useState<boolean>(false);
   const [triggerInitialZoom, setTriggerInitialZoom] = useState<boolean>(false);
 
-  // While a page drawer is open, the corner buttons gather on the free side
-  // of the screen (every page opens on the right). Order from the screen
-  // edge inward.
+  // While a page drawer is open, the corner buttons gather on the side of
+  // the screen it leaves free: every page opens on the right, so the left.
   // Follows the page being opened (set on click), so the buttons don't
-  // flicker while one drawer closes and the next opens
-  // Every page opens on the right, so the free side is always the left
+  // flicker while one drawer closes and the next opens.
   const freeSide: 'left' | 'right' | null = focusedPage ? 'left' : null;
-  const dockFor = (button: 'credits' | 'sound' | 'theme') => {
-    if (!freeSide) return null;
-    const order =
-      freeSide === 'left'
-        ? ['credits', 'sound', 'theme']
-        : ['theme', 'sound', 'credits'];
-    // Portrait phones: credits, sound, theme take footer slots 4-6
-    const slot = 4 + ['credits', 'sound', 'theme'].indexOf(button);
-    return { side: freeSide, index: order.indexOf(button), slot };
-  };
+  // Order from the screen edge inward
+  const dockFor = (button: 'credits' | 'sound' | 'theme') =>
+    freeSide
+      ? { side: freeSide, index: ['credits', 'sound', 'theme'].indexOf(button) }
+      : null;
 
   const toggleTheme = (): void => {
     setIsDarkMode((prevMode) => !prevMode);
@@ -326,54 +322,25 @@ function App(): React.JSX.Element {
     deviceInfo.orientation,
   ]);
 
-  // ClickSpark configuration with landscape mobile support
-  const clickSparkProps = React.useMemo(
-    () => ({
-      sparkColor: '#FFFFFF', // Consistently white for all themes
-      sparkSize: deviceInfo.isLandscapeMobile
-        ? 10 // Slightly larger than desktop for touch, smaller than mobile
-        : deviceInfo.isMobile
-        ? 8
-        : 12,
-      sparkRadius: deviceInfo.isLandscapeMobile
-        ? 22 // Medium radius for landscape mobile
-        : deviceInfo.isMobile
-        ? 20
-        : 25,
-      sparkCount: deviceInfo.isLowPerformance
-        ? 6
-        : deviceInfo.isLandscapeMobile
-        ? 8
-        : 10,
-      duration: 600,
-      easing: 'ease-out' as const,
-      extraScale: 1.2,
-    }),
-    [
-      deviceInfo.isMobile,
-      deviceInfo.isLandscapeMobile,
-      deviceInfo.isLowPerformance,
-    ]
-  );
-
   return (
-    <div style={responsiveStyles}>
-      {/* Main App - Always present once triggered */}
-      {showMainApp && (
-        <motion.div
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ duration: 1.2, ease: 'easeInOut' }}
-          style={{
-            width: '100vw',
-            height: '100vh',
-            position: 'absolute',
-            top: 0,
-            left: 0,
-            zIndex: 1,
-          }}
-        >
-          <ClickSpark {...{ ...clickSparkProps, disabled: isBurgerMenuOpen }}>
+    <>
+      {/* Hidden from touch and screen readers while the turn-upright note is up */}
+      <div style={responsiveStyles} inert={phoneOnItsSide}>
+        {/* Main App - Always present once triggered */}
+        {showMainApp && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            transition={{ duration: 1.2, ease: 'easeInOut' }}
+            style={{
+              width: '100vw',
+              height: '100vh',
+              position: 'absolute',
+              top: 0,
+              left: 0,
+              zIndex: 1,
+            }}
+          >
             <div
               style={{
                 width: '100vw',
@@ -401,6 +368,14 @@ function App(): React.JSX.Element {
                 onNavigateToPage={openScenePage}
                 onPlayClickSound={playClickSound}
                 isBurgerMenuOpen={isBurgerMenuOpen}
+                // Nothing of the island shows behind a portrait phone's
+                // full-screen page or the turn-upright note: stop drawing it
+                paused={
+                  phoneOnItsSide ||
+                  (!!focusedPage &&
+                    deviceInfo.isMobile &&
+                    deviceInfo.orientation === 'portrait')
+                }
                 triggerInitialZoom={triggerInitialZoom}
                 focusPage={focusedPage}
                 showHomeButtons={
@@ -601,50 +576,50 @@ function App(): React.JSX.Element {
                 deviceInfo={deviceInfo}
               />
             </div>
-          </ClickSpark>
-        </motion.div>
-      )}
-
-      {showTide && (
-        <Tide color={isDarkMode ? '#162542' : '#12508f'} />
-      )}
-
-      {/* Loading Screen - Overlaid on top */}
-      <AnimatePresence>
-        {isLoading && (
-          <motion.div
-            initial={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.8, ease: 'easeInOut' }}
-            style={{
-              position: 'absolute',
-              top: 0,
-              left: 0,
-              width: '100vw',
-              height: '100vh',
-              zIndex: 10,
-            }}
-          >
-            <AppLoadingScreen
-              onExploreClick={handleExploreClick}
-              isDarkMode={isDarkMode}
-              deviceInfo={deviceInfo}
-              onPlayClickSound={playClickSound}
-            />
           </motion.div>
         )}
-      </AnimatePresence>
 
-      {/* Performance monitoring */}
+        {showTide && (
+          <Tide color={isDarkMode ? '#162542' : '#12508f'} />
+        )}
 
-      {/* Ocean background audio - starts after loading screen */}
-      <OceanAudio
-        isActive={showMainApp && !isLoading && isWaveSoundOn}
-        canPlay={isSoundOn}
-        volume={0.5}
-        preload={showMainApp && !isLoading}
-      />
-    </div>
+        {/* Loading Screen - Overlaid on top */}
+        <AnimatePresence>
+          {isLoading && (
+            <motion.div
+              initial={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.8, ease: 'easeInOut' }}
+              style={{
+                position: 'absolute',
+                top: 0,
+                left: 0,
+                width: '100vw',
+                height: '100vh',
+                zIndex: 10,
+              }}
+            >
+              <AppLoadingScreen
+                onExploreClick={handleExploreClick}
+                isDarkMode={isDarkMode}
+                deviceInfo={deviceInfo}
+                onPlayClickSound={playClickSound}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* Ocean background audio - starts after loading screen */}
+        <OceanAudio
+          isActive={showMainApp && !isLoading && isWaveSoundOn}
+          canPlay={isSoundOn}
+          volume={0.5}
+          preload={showMainApp && !isLoading}
+        />
+      </div>
+
+      {phoneOnItsSide && <RotatePhone isDarkMode={isDarkMode} />}
+    </>
   );
 }
 

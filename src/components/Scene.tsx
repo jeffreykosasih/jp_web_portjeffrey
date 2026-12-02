@@ -25,6 +25,8 @@ interface SceneProps {
   homeButtonsIntroDelayMs?: number;
   /** The landmark the camera should zoom to, or null for the island view. */
   focusPage?: string | null;
+  /** Stop drawing the island while something covers all of it */
+  paused?: boolean;
 }
 
 // ============================================
@@ -527,6 +529,8 @@ function SimpleIsland({
         child.material.needsUpdate = true;
       }
     });
+    // deviceInfo: the island's scale follows the device, and the clearing
+    // is worked out in world space
   }, [clonedScene, deviceInfo, isDarkMode]);
 
   // Handle case where scene processing failed
@@ -1964,6 +1968,7 @@ function SceneComponent({
   showHomeButtons = true,
   homeButtonsIntroDelayMs = 0,
   focusPage = null,
+  paused = false,
 }: SceneProps) {
   const [sceneLoaded, setSceneLoaded] = useState(false);
   // Labels wait until the camera has settled on the island view
@@ -1983,8 +1988,6 @@ function SceneComponent({
     if (focusPage) setHomePick(focusPage as CarouselPage);
   }, [focusPage]);
   const atHome = showHomeButtons && cameraAtHome;
-  const sceneCovered =
-    !!focusPage && !!deviceInfo?.isMobile && deviceInfo?.orientation === 'portrait';
   // Lit landmark: the open page's, or on the island view the chosen one.
   // At night it shines (light and glow); by day it brightens a little.
   const litObject = focusPage
@@ -2085,9 +2088,9 @@ function SceneComponent({
           zIndex: 1,
           background: 'transparent',
         }}
-        // On portrait phones an open page is a full-screen sheet, so the
-        // island behind it stops drawing until the page closes
-        frameloop={sceneCovered ? 'never' : 'always'}
+        // Stops drawing while covered: a portrait phone's full-screen page,
+        // or the turn-upright note on a phone held on its side
+        frameloop={paused ? 'never' : 'always'}
         // Phones draw at up to 1.25x their CSS pixels: sharp enough, and
         // far fewer pixels for the ocean shader than the screen's 3x
         dpr={[1, deviceInfo?.isMobile || deviceInfo?.isLandscapeMobile ? 1.25 : 2]}

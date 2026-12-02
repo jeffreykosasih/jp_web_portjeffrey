@@ -736,6 +736,11 @@ body {
     animation: none;
     opacity: 0;
   }
+
+  .rotate-phone,
+  .rotate-phone__icon {
+    animation: none;
+  }
 }
 
 /* Links on a project's cover in the roulette */
@@ -755,12 +760,6 @@ body {
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.roulette-link:hover,
-.roulette-link:focus-visible {
-  background: var(--ui-accent);
-  color: var(--ui-on-accent);
-}
-
 /* Read by screen readers, hidden on screen */
 .sr-only {
   position: absolute;
@@ -774,14 +773,153 @@ body {
   border: 0;
 }
 
-/* Arrows beside the project roulette */
-.roulette-arrow {
+/* Round arrows inside a page: the project roulette's and Other tools' back
+   arrow */
+.roulette-arrow,
+.back-arrow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--touch-target-sm);
+  height: var(--touch-target-sm);
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  color: var(--ui-accent);
+  font-size: 1rem;
+  cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
-.roulette-arrow:hover,
-.roulette-arrow:focus-visible {
-  background: var(--ui-on-accent) !important;
-  color: var(--ui-accent) !important;
-  box-shadow: 0 0 0 3px var(--ui-accent) !important;
+/* Over the covers: a solid disc in the panel's colour reads on any image */
+.roulette-arrow {
+  background: var(--ui-panel);
+  box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.25);
+}
+
+/* On the panel: a light tint, like the project links */
+.back-arrow {
+  background: rgba(255, 255, 255, 0.14);
+  font-size: 1.1rem;
+}
+
+/* "More tools", the one tools card that is a button. At rest it matches the
+   cards beside it; lit, its dots turn into an arrow, so it reads as the way
+   through to Other tools. */
+.more-tools {
+  background: rgba(0, 0, 0, 0.2);
+  color: var(--ui-ink);
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.more-tools__tile {
+  position: relative;
+  background: rgba(255, 255, 255, 0.14);
+  transition: background-color 0.18s ease, color 0.18s ease;
+}
+
+.more-tools__icon {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+
+.more-tools__icon--go {
+  opacity: 0;
+  transform: translateX(-0.4rem);
+}
+
+/* Lit: pointed at, or reached with the keyboard. At rest these never look
+   lit; lit, they fill with the accent (white by day, yellow at night), like
+   the page buttons. Hover looks only on devices that really hover, so a tap
+   on a phone doesn't leave a button looking lit. */
+@media (hover: hover) {
+  .roulette-link:hover,
+  .roulette-arrow:hover,
+  .back-arrow:hover,
+  .more-tools:hover {
+    background: var(--ui-accent);
+    color: var(--ui-on-accent);
+  }
+  .more-tools:hover .more-tools__tile {
+    background: var(--ui-panel);
+    color: var(--ui-accent);
+  }
+  .more-tools:hover .more-tools__icon--more {
+    opacity: 0;
+    transform: translateX(0.4rem);
+  }
+  .more-tools:hover .more-tools__icon--go {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.roulette-link:focus-visible,
+.roulette-arrow:focus-visible,
+.back-arrow:focus-visible,
+.more-tools:focus-visible {
+  background: var(--ui-accent);
+  color: var(--ui-on-accent);
+}
+.more-tools:focus-visible .more-tools__tile {
+  background: var(--ui-panel);
+  color: var(--ui-accent);
+}
+.more-tools:focus-visible .more-tools__icon--more {
+  opacity: 0;
+  transform: translateX(0.4rem);
+}
+.more-tools:focus-visible .more-tools__icon--go {
+  opacity: 1;
+  transform: none;
+}
+/* and a ring for keyboard users */
+.roulette-arrow:focus-visible,
+.back-arrow:focus-visible,
+.more-tools:focus-visible {
+  outline: 3px solid var(--ui-accent);
+  outline-offset: 3px;
+}
+
+/* Other tools: two by two, four across a wide drawer (half of a 1200px+
+   window) */
+.other-tools__grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+}
+@media (min-width: 1200px) {
+  .other-tools__grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+/* Phones on their side: a full-screen note asking for portrait */
+.rotate-phone {
+  animation: rotate-phone-in 0.25s ease-out;
+}
+
+.rotate-phone__icon {
+  animation: rotate-phone-upright 2.6s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
+@keyframes rotate-phone-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* lying on its side, then turned upright, a pause, and again */
+@keyframes rotate-phone-upright {
+  0%,
+  20% {
+    transform: rotate(-90deg);
+  }
+  55%,
+  100% {
+    transform: rotate(0deg);
+  }
 }

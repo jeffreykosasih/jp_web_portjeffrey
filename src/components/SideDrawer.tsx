@@ -161,7 +161,9 @@ export default function SideDrawer({
     '--ui-ink': ink.ink,
     '--ui-ink-muted': ink.muted,
     '--ui-accent': ink.accent,
-    '--ui-on-accent': isDarkMode ? '#101c34' : '#0b3a73',
+    // text on the accent takes the panel's colour
+    '--ui-on-accent': panel,
+    '--ui-panel': panel,
     '--ui-line': ink.line,
   } as React.CSSProperties;
 

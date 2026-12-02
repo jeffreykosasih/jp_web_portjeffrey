@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { getButtonSize } from '../lib/responsiveUtils';
-import { FOOTER_BOTTOM_PX } from '../lib/buttonUtils';
+import { createHoverHandlers, FOOTER_BOTTOM_PX } from '../lib/buttonUtils';
+import { DeviceInfo } from '../lib/types';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import {
   faEnvelope,
@@ -25,7 +26,7 @@ export const CAROUSEL_PAGES: { id: CarouselPage; title: string; icon: typeof faU
 
 interface PageCarouselProps {
   isDarkMode: boolean;
-  deviceInfo?: any;
+  deviceInfo?: DeviceInfo;
   /** Screen position of the dock, the carousel hangs just below it */
   anchor?: [number, number];
   selected: CarouselPage;
@@ -172,8 +173,7 @@ export default function PageCarousel({
             type='button'
             aria-label='Previous page'
             whileTap={{ scale: 0.85 }}
-            onMouseEnter={() => setHovered('prev')}
-            onMouseLeave={() => setHovered(null)}
+            {...createHoverHandlers((on) => setHovered(on ? 'prev' : null))}
             onClick={() => step(-1)}
             style={arrowStyle('prev')}
           >
@@ -184,8 +184,7 @@ export default function PageCarousel({
             type='button'
             aria-label={`Open ${page.title}`}
             whileTap={{ scale: 0.96 }}
-            onMouseEnter={() => setHovered('main')}
-            onMouseLeave={() => setHovered(null)}
+            {...createHoverHandlers((on) => setHovered(on ? 'main' : null))}
             onClick={() => {
               setPulse((n) => n + 1);
               onOpen(page.id);
@@ -267,8 +266,7 @@ export default function PageCarousel({
             type='button'
             aria-label='Next page'
             whileTap={{ scale: 0.85 }}
-            onMouseEnter={() => setHovered('next')}
-            onMouseLeave={() => setHovered(null)}
+            {...createHoverHandlers((on) => setHovered(on ? 'next' : null))}
             onClick={() => step(1)}
             style={arrowStyle('next')}
           >

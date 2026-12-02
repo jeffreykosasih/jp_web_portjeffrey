@@ -7,6 +7,7 @@ export const Breakpoints = {
   tablet: 1024, // Tablet and small laptops
   desktop: 1440, // Large screens
   landscapeRatio: 1.5, // Landscape mobile threshold
+  phoneOnItsSideMaxHeight: 500, // Taller than this on its side is a tablet
 } as const;
 
 // Responsive values for consistent UI across devices
@@ -47,6 +48,7 @@ export const ResponsiveValues = {
     menu: 9999,
     popup: 2000,
     overlay: 1500,
+    rotateNote: 100000, // over everything, the opening screen included
   },
 } as const;
 

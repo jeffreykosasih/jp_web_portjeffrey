@@ -62,6 +62,8 @@ interface LazySceneProps {
   showHomeButtons?: boolean;
   homeButtonsIntroDelayMs?: number;
   focusPage?: string | null;
+  /** Stop drawing the island while something covers all of it */
+  paused?: boolean;
 }
 
 // Simple loading fallback to prevent layout shift
@@ -109,6 +111,7 @@ export default function LazyScene({
   showHomeButtons,
   homeButtonsIntroDelayMs,
   focusPage,
+  paused,
 }: LazySceneProps): React.JSX.Element {
   return (
     <SceneErrorBoundary>
@@ -125,6 +128,7 @@ export default function LazyScene({
           showHomeButtons={showHomeButtons}
           homeButtonsIntroDelayMs={homeButtonsIntroDelayMs}
           focusPage={focusPage}
+          paused={paused}
         />
       </Suspense>
     </SceneErrorBoundary>

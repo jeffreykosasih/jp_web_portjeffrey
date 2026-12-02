@@ -235,27 +235,14 @@ export default function ProjectRoulette({
 
   const current = projects[wrap(front, n)];
   // The arrows sit on either side of the wheel, level with the covers'
-  // middle, over the edges of the side covers
+  // middle, over the edges of the side covers. Their look (a panel-coloured
+  // disc that fills with the accent only while pointed at) is .roulette-arrow
   const arrowStyle = (side: 'left' | 'right'): React.CSSProperties => ({
     position: 'absolute',
     top: 8 + height / 2,
     [side]: '0.25rem',
     transform: 'translateY(-50%)',
     zIndex: 200,
-    width: '2.75rem',
-    height: '2.75rem',
-    borderRadius: '50%',
-    border: 'none',
-    // the accent (white by day, yellow at night) with the panel's colour on
-    // it, like the open page's button
-    background: 'var(--ui-accent)',
-    color: 'var(--ui-on-accent)',
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    cursor: 'pointer',
-    fontSize: '1rem',
-    boxShadow: '0 0.5rem 1rem rgba(0, 0, 0, 0.25)',
   });
 
   return (

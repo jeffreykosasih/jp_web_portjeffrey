@@ -94,18 +94,13 @@ const getResponsiveButtonSize = (
 export const getResponsiveIconSize = (deviceInfo?: DeviceInfo) =>
   getIconSize(deviceInfo);
 
-// Hover event handlers with sound support
-export const createHoverHandlers = (
-  setIsHovered: (hovered: boolean) => void,
-  onHoverSound?: () => void
-) => ({
-  onMouseEnter: () => {
-    setIsHovered(true);
-    onHoverSound?.();
+// Hover handlers for buttons that light up under the mouse. Pointer events
+// tell touch apart, so a tap on a phone never leaves a button looking hovered.
+export const createHoverHandlers = (setIsHovered: (hovered: boolean) => void) => ({
+  onPointerEnter: (e: React.PointerEvent) => {
+    if (e.pointerType !== 'touch') setIsHovered(true);
   },
-  onMouseLeave: () => {
-    setIsHovered(false);
-  },
+  onPointerLeave: () => setIsHovered(false),
 });
 
 export const getIconColor = (isDarkMode: boolean, isHovered: boolean) => {
@@ -119,41 +114,15 @@ export const getIconColor = (isDarkMode: boolean, isHovered: boolean) => {
 export interface ButtonDock {
   side: 'left' | 'right';
   index: number;
-  /** Extra px along the row (or up the stack), e.g. to separate groups */
+  /** Extra px along the row, e.g. to separate groups */
   extra?: number;
-  /** Which row up from the bottom (0 = the corner buttons' row) */
-  row?: number;
-  /** Portrait phones: position in the footer row inside the drawer,
-   * 0-3 the page buttons, 4-6 credits, sound, theme */
-  slot?: number;
 }
 
 const DOCK_GAP_PX = 12;
-// The strip phones keep free beside a drawer: 3.25rem, measured from the
-// root font size so it matches the drawer exactly
-// Portrait phones: all seven buttons sit in one row at the bottom of the
-// open drawer, on a band of their own (see PhoneButtonBand)
-const FOOTER_SLOTS = 7;
-const FOOTER_GAP_PX = 10;
-const FOOTER_GROUP_GAP_PX = 20; // between the page buttons and the rest
-const FOOTER_SIDE_PADDING_PX = 10;
+// Phones: how far the row of page buttons sits above the bottom edge
 export const FOOTER_BOTTOM_PX = 12;
 
-export const getPhoneFooter = () => {
-  const vw = typeof window !== 'undefined' ? window.innerWidth : 375;
-  // The drawer is a full-screen sheet on portrait phones
-  const drawerWidth = vw;
-  const drawerLeft = 0;
-  const room = drawerWidth - 2 * FOOTER_SIDE_PADDING_PX;
-  const size = Math.min(
-    40,
-    Math.floor((room - (FOOTER_SLOTS - 1) * FOOTER_GAP_PX - FOOTER_GROUP_GAP_PX) / FOOTER_SLOTS)
-  );
-  const rowWidth = FOOTER_SLOTS * size + (FOOTER_SLOTS - 1) * FOOTER_GAP_PX + FOOTER_GROUP_GAP_PX;
-  const start = drawerLeft + (drawerWidth - rowWidth) / 2;
-  return { size, drawerLeft, drawerWidth, start };
-};
-
+// A row along the bottom of the free side of the screen
 export const getDockedStyles = (
   deviceInfo: DeviceInfo | undefined,
   dock: ButtonDock | null | undefined
@@ -161,31 +130,11 @@ export const getDockedStyles = (
   if (!dock) return {};
   const size = getButtonSize(deviceInfo);
   const edge = getPositioning(deviceInfo);
-  const bottom = getBottomPositioning(deviceInfo);
-  const portraitPhone =
-    !!deviceInfo?.isMobile && deviceInfo?.orientation === 'portrait';
-
-  const styles: React.CSSProperties = {
+  return {
     zIndex: ResponsiveValues.zIndex.overlay + 10,
     left: 'auto',
     right: 'auto',
+    [dock.side]: `${edge + dock.index * (size + DOCK_GAP_PX) + (dock.extra ?? 0)}px`,
+    bottom: `${getBottomPositioning(deviceInfo)}px`,
   };
-  if (portraitPhone) {
-    // One row along the bottom of the drawer, on its own band
-    const footer = getPhoneFooter();
-    const slot = dock.slot ?? 0;
-    const x =
-      footer.start +
-      slot * (footer.size + FOOTER_GAP_PX) +
-      (slot >= 4 ? FOOTER_GROUP_GAP_PX : 0);
-    styles.left = `${x}px`;
-    styles.bottom = `calc(${FOOTER_BOTTOM_PX}px + env(safe-area-inset-bottom))`;
-    styles.width = `${footer.size}px`;
-    styles.height = `${footer.size}px`;
-  } else {
-    // A row along the bottom of the free half
-    styles[dock.side] = `${edge + dock.index * (size + DOCK_GAP_PX) + (dock.extra ?? 0)}px`;
-    styles.bottom = `${bottom + (dock.row ?? 0) * (size + 10)}px`;
-  }
-  return styles;
 };

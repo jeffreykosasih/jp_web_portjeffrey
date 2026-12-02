@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { DeviceInfo } from '../lib/types';
 import { getResponsiveValue, ResponsiveValues } from '../lib/responsiveUtils';
 import { LINKS } from '../lib/profile';
+import { createHoverHandlers } from '../lib/buttonUtils';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
 import { faFileLines } from '@fortawesome/free-solid-svg-icons';
 
@@ -231,7 +232,7 @@ export default function BurgerMenu({
       justifyContent: 'center',
       cursor: 'pointer',
       zIndex: ResponsiveValues.zIndex.burgerMenu,
-      transition: 'all 0.2s ease',
+      transition: 'background-color 0.2s ease, color 0.2s ease',
       ...configs[deviceType],
       ...hoverStyles,
     };
@@ -470,23 +471,30 @@ export default function BurgerMenu({
 
   return (
     <>
-      {/* Burger Menu Button */}
-      {(!activePage || activePage === 'home') && (
-        <button
-          style={getButtonStyles()}
-          onClick={toggleMenu}
-          onMouseEnter={() => setIsHovered(true)}
-          onMouseLeave={() => setIsHovered(false)}
-          aria-label={menuIsOpen ? 'Close menu' : 'Open menu'}
-          className='touch-target'
-        >
-          {menuIsOpen ? (
-            <CloseIcon color={iconColor} deviceInfo={deviceInfo} />
-          ) : (
-            <BurgerIcon color={iconColor} deviceInfo={deviceInfo} />
-          )}
-        </button>
-      )}
+      {/* Burger Menu Button: fades out as a page opens, and back in once
+          the page's drawer has slid most of the way off, instead of popping
+          up on top of it */}
+      <AnimatePresence initial={false}>
+        {(!activePage || activePage === 'home') && (
+          <motion.button
+            key='burger'
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1, transition: { duration: 0.25, delay: 0.3 } }}
+            exit={{ opacity: 0, transition: { duration: 0.15 } }}
+            style={getButtonStyles()}
+            onClick={toggleMenu}
+            {...createHoverHandlers(setIsHovered)}
+            aria-label={menuIsOpen ? 'Close menu' : 'Open menu'}
+            className='touch-target'
+          >
+            {menuIsOpen ? (
+              <CloseIcon color={iconColor} deviceInfo={deviceInfo} />
+            ) : (
+              <BurgerIcon color={iconColor} deviceInfo={deviceInfo} />
+            )}
+          </motion.button>
+        )}
+      </AnimatePresence>
 
       {/* Slide-out Menu */}
       <AnimatePresence mode='wait'>
@@ -527,8 +535,7 @@ export default function BurgerMenu({
                       }
                     : { duration: 0 }
                 }
-                onMouseEnter={() => setHoveredMenuItem(item.key)}
-                onMouseLeave={() => setHoveredMenuItem(null)}
+                {...createHoverHandlers((on) => setHoveredMenuItem(on ? item.key : null))}
                 onClick={() => handleNavigation(item.key)}
                 style={getMenuItemStyles(item.key)}
                 className='touch-target'
@@ -565,8 +572,7 @@ export default function BurgerMenu({
                   target='_blank'
                   rel='noopener noreferrer'
                   onClick={() => onPlayClickSound?.()}
-                  onMouseEnter={() => setHoveredOutbound(link.key)}
-                  onMouseLeave={() => setHoveredOutbound(null)}
+                  {...createHoverHandlers((on) => setHoveredOutbound(on ? link.key : null))}
                   aria-label={`${link.label} (opens in a new tab)`}
                   title={link.label}
                   style={getIconButtonStyles(link.key)}
@@ -585,8 +591,7 @@ export default function BurgerMenu({
                     }
                     action.onClick();
                   }}
-                  onMouseEnter={() => setHoveredOutbound(action.key)}
-                  onMouseLeave={() => setHoveredOutbound(null)}
+                  {...createHoverHandlers((on) => setHoveredOutbound(on ? action.key : null))}
                   className='touch-target'
                   aria-label={action.label}
                   title={action.label}
@@ -616,8 +621,7 @@ export default function BurgerMenu({
             >
               <button
                 onClick={() => handleNavigation('connect')}
-                onMouseEnter={() => setConnectHovered(true)}
-                onMouseLeave={() => setConnectHovered(false)}
+                {...createHoverHandlers(setConnectHovered)}
                 style={getConnectButtonStyles()}
                 className='touch-target'
               >

@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import type { Variants } from 'framer-motion';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FontAwesomeIcon } from '@fortawesome/react-fontawesome';
-import { faEllipsis, faArrowLeft } from '@fortawesome/free-solid-svg-icons';
+import { faEllipsis, faArrowLeft, faArrowRight } from '@fortawesome/free-solid-svg-icons';
 import { DeviceInfo } from '../lib/types';
 import SideDrawer, { DrawerTitle } from './SideDrawer';
 import {
@@ -201,15 +201,13 @@ export default function SkillsetPage({
   const [activeCategory, setActiveCategory] = useState<SkillCategory>('tools');
   // The Adobe apps get a view of their own, slid in from the right
   const [showOtherTools, setShowOtherTools] = useState(false);
-  const [slideDir, setSlideDir] = useState(1);
-  // Coming back from Other tools, the tools are already known: they slide
-  // back in without replaying their card-by-card entrance
-  const [returning, setReturning] = useState(false);
+  // Other tools slides in from the right; leaving it, by its arrow or a
+  // tab, slides back to the left
+  const slideDir = showOtherTools ? 1 : -1;
   const tabsRef = useRef<HTMLDivElement>(null);
+  // Either way the cards come in one after another, as when the page opens
   const goOtherTools = (open: boolean) => {
     onPlayClickSound?.();
-    setSlideDir(open ? 1 : -1);
-    setReturning(!open);
     setShowOtherTools(open);
     // bring the top of the view (just under the tabs) into sight
     tabsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -269,7 +267,7 @@ export default function SkillsetPage({
     return (
       <motion.div
         key={activeCategory}
-        initial={returning ? false : { opacity: 0, y: 20 }}
+        initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2, delay: 0.05 }}
         style={{
@@ -286,7 +284,7 @@ export default function SkillsetPage({
         {skills.map((skill, index) => (
           <motion.div
             key={skill.name}
-            initial={returning ? false : { opacity: 0, y: 10, scale: 1 }}
+            initial={{ opacity: 0, y: 10, scale: 1 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{
               duration: 0.3,
@@ -311,7 +309,7 @@ export default function SkillsetPage({
                   : 'calc(var(--space-xl) + 0.75rem) var(--space-lg)',
               borderRadius: 'var(--radius-lg)',
               backgroundColor: 'rgba(0, 0, 0, 0.2)', // dark tint keeps white text above 7:1
-              cursor: 'pointer',
+              // not a button: the plain cursor, so only More tools reads as one
               width: cardWidth,
               maxWidth: cardMaxWidth,
               minHeight: cardMinHeight,
@@ -449,10 +447,13 @@ export default function SkillsetPage({
         ))}
 
         {activeCategory === 'tools' && (
+          // The one card that is a button. Pointing at it fills it with the
+          // accent and its dots turn into an arrow (see .more-tools)
           <motion.button
             type='button'
             aria-label='More tools: Adobe apps I use now and then'
-            initial={returning ? false : { opacity: 0, y: 10, scale: 1 }}
+            className='more-tools'
+            initial={{ opacity: 0, y: 10, scale: 1 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             transition={{
               duration: 0.3,
@@ -472,8 +473,6 @@ export default function SkillsetPage({
               justifyContent: 'center',
               padding: '1rem 0.75rem',
               borderRadius: 'var(--radius-lg)',
-              backgroundColor: 'rgba(0, 0, 0, 0.2)',
-              color: 'var(--ui-ink)',
               cursor: 'pointer',
               width: cardWidth,
               maxWidth: cardMaxWidth,
@@ -485,18 +484,21 @@ export default function SkillsetPage({
           >
             {/* Same parts as the other cards: icon tile, name, one line */}
             <div
+              className='more-tools__tile'
               style={{
                 width: isPhoneCard ? '2.5rem' : '2.75rem',
                 height: isPhoneCard ? '2.5rem' : '2.75rem',
                 borderRadius: 'var(--radius-lg)',
-                backgroundColor: 'rgba(255, 255, 255, 0.14)',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
                 marginBottom: isPhoneCard ? '0.5rem' : '0.8rem',
+                fontSize: isPhoneCard ? '1.2rem' : '1.4rem',
               }}
             >
-              <FontAwesomeIcon icon={faEllipsis} style={{ fontSize: isPhoneCard ? '1.2rem' : '1.4rem' }} />
+              <span aria-hidden='true' className='more-tools__icon more-tools__icon--more'>
+                <FontAwesomeIcon icon={faEllipsis} />
+              </span>
+              <span aria-hidden='true' className='more-tools__icon more-tools__icon--go'>
+                <FontAwesomeIcon icon={faArrowRight} />
+              </span>
             </div>
             <h4
               style={{
@@ -532,8 +534,6 @@ export default function SkillsetPage({
   const renderOtherTools = () => {
     const isPhone =
       deviceType === 'mobile-portrait' || deviceType === 'mobile-landscape';
-    const wideDrawer =
-      !isPhone && typeof window !== 'undefined' && window.innerWidth >= 1200;
     return (
       <section
         id='other-tools'
@@ -553,11 +553,12 @@ export default function SkillsetPage({
           variants={SLIDE_ITEM}
           style={{
             display: 'grid',
-            gridTemplateColumns: '2.75rem 1fr 2.75rem',
+            gridTemplateColumns: 'var(--touch-target-sm) 1fr var(--touch-target-sm)',
             alignItems: 'center',
             marginBottom: '0.9rem',
           }}
         >
+          {/* A light tint at rest; filled with the accent only while pointed at */}
           <motion.button
             type='button'
             aria-label='Back to tools'
@@ -566,21 +567,9 @@ export default function SkillsetPage({
             whileHover={{ x: -3 }}
             whileTap={{ scale: 0.92 }}
             transition={{ duration: 0.12 }}
-            className='touch-target'
-            style={{
-              width: '2.75rem',
-              height: '2.75rem',
-              borderRadius: '50%',
-              border: 'none',
-              backgroundColor: 'var(--ui-accent)',
-              color: 'var(--ui-on-accent)',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              cursor: 'pointer',
-            }}
+            className='back-arrow'
           >
-            <FontAwesomeIcon icon={faArrowLeft} style={{ fontSize: '1.1rem' }} />
+            <FontAwesomeIcon icon={faArrowLeft} />
           </motion.button>
           <h3
             id='other-tools-title'
@@ -596,14 +585,8 @@ export default function SkillsetPage({
             Other tools
           </h3>
         </motion.div>
-        <div
-          style={{
-            display: 'grid',
-            // four across a wide drawer (half of a 1200px+ window), else two by two
-            gridTemplateColumns: `repeat(${wideDrawer ? 4 : 2}, 1fr)`,
-            gap: isPhone ? '0.6rem' : '0.75rem',
-          }}
-        >
+        {/* two by two, four across a wide drawer (see index.css) */}
+        <div className='other-tools__grid' style={{ gap: isPhone ? '0.6rem' : '0.75rem' }}>
           {adobeApps.map((app) => (
             <motion.div
               key={app.name}
@@ -734,7 +717,6 @@ export default function SkillsetPage({
                   onClick={() => {
                     setActiveCategory(category);
                     setShowOtherTools(false);
-                    setReturning(false);
                   }}
                   role='tab'
                   aria-selected={activeCategory === category}

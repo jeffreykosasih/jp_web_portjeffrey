@@ -2,120 +2,58 @@ import { useState, useEffect } from 'react';
 import { DeviceInfo } from '../lib/types';
 import { Breakpoints } from '../lib/responsiveUtils';
 
-const useDeviceDetection = (): DeviceInfo => {
-  const [deviceInfo, setDeviceInfo] = useState<DeviceInfo>(() => {
-    // Server-side safe initial values
-    const initialWidth =
-      typeof window !== 'undefined' ? window.innerWidth : 1024;
-    const initialHeight =
-      typeof window !== 'undefined' ? window.innerHeight : 768;
-    const initialPixelRatio =
-      typeof window !== 'undefined' ? window.devicePixelRatio : 1;
+// A phone held on its side: short and wide with a touch-only screen.
+// Tablets are taller and computers can hover, so neither is ever caught.
+const phoneOnItsSide = window.matchMedia(
+  `(orientation: landscape) and (max-height: ${Breakpoints.phoneOnItsSideMaxHeight}px) and (hover: none) and (pointer: coarse)`
+);
 
-    return getDeviceInfoFromDimensions(
-      initialWidth,
-      initialHeight,
-      initialPixelRatio
-    );
-  });
+const readDevice = (): DeviceInfo => {
+  const width = window.innerWidth;
+  const height = window.innerHeight;
+  const isLandscape = width > height;
+  const isMobileWidth = width < Breakpoints.mobile;
+  const isLandscapeMobile =
+    (isMobileWidth || (isLandscape && width < Breakpoints.landscapeMobile)) &&
+    isLandscape &&
+    width / height > Breakpoints.landscapeRatio;
 
-  const detectDevice = () => {
-    if (typeof window === 'undefined') return;
-
-    const width = window.innerWidth;
-    const height = window.innerHeight;
-    const pixelRatio = window.devicePixelRatio || 1;
-
-    setDeviceInfo(getDeviceInfoFromDimensions(width, height, pixelRatio));
+  return {
+    isMobile: isMobileWidth && !isLandscapeMobile,
+    isTablet: width >= Breakpoints.mobile && width < Breakpoints.tablet,
+    isLandscapeMobile,
+    isPhoneOnItsSide: phoneOnItsSide.matches,
+    orientation: isLandscape ? 'landscape' : 'portrait',
   };
+};
+
+const sameDevice = (a: DeviceInfo, b: DeviceInfo) =>
+  (Object.keys(a) as (keyof DeviceInfo)[]).every((key) => a[key] === b[key]);
+
+const useDeviceDetection = (): DeviceInfo => {
+  const [deviceInfo, setDeviceInfo] = useState<DeviceInfo>(readDevice);
 
   useEffect(() => {
-    detectDevice();
+    // Keeps the same object while nothing changed, so dragging a window's
+    // edge (or the second check after a rotation) doesn't re-render the app
+    // and the 3D scene for nothing
+    const detect = () =>
+      setDeviceInfo((prev) => {
+        const next = readDevice();
+        return sameDevice(prev, next) ? prev : next;
+      });
+    const onOrientationChange = () => window.setTimeout(detect, 100);
 
-    const handleResize = () => detectDevice();
-    const handleOrientationChange = () => setTimeout(detectDevice, 100);
-
-    window.addEventListener('resize', handleResize);
-    window.addEventListener('orientationchange', handleOrientationChange);
-
+    detect();
+    window.addEventListener('resize', detect);
+    window.addEventListener('orientationchange', onOrientationChange);
     return () => {
-      window.removeEventListener('resize', handleResize);
-      window.removeEventListener('orientationchange', handleOrientationChange);
+      window.removeEventListener('resize', detect);
+      window.removeEventListener('orientationchange', onOrientationChange);
     };
   }, []);
 
   return deviceInfo;
-};
-
-// Helper function to determine device info from dimensions
-const getDeviceInfoFromDimensions = (
-  width: number,
-  height: number,
-  pixelRatio: number
-): DeviceInfo => {
-  const isLandscape = width > height;
-  const aspectRatio = width / height;
-
-  const isMobileWidth = width < Breakpoints.mobile;
-  const isTabletWidth =
-    width >= Breakpoints.mobile && width < Breakpoints.tablet;
-  const isDesktopWidth = width >= Breakpoints.desktop;
-  const isLandscapeMobile =
-    (isMobileWidth || (isLandscape && width < Breakpoints.landscapeMobile)) &&
-    isLandscape &&
-    aspectRatio > Breakpoints.landscapeRatio;
-
-  // Client-side feature detection
-  const isTouchDevice =
-    typeof window !== 'undefined' &&
-    ('ontouchstart' in window ||
-      navigator.maxTouchPoints > 0 ||
-      (navigator as any).msMaxTouchPoints > 0);
-
-  const isLowPerformance =
-    typeof window !== 'undefined' &&
-    (() => {
-      if ('deviceMemory' in navigator && (navigator as any).deviceMemory < 4)
-        return true;
-      if (
-        'hardwareConcurrency' in navigator &&
-        navigator.hardwareConcurrency < 4
-      )
-        return true;
-      return width < 768;
-    })();
-
-  const supportsWebGL =
-    typeof window !== 'undefined' &&
-    (() => {
-      try {
-        const canvas = document.createElement('canvas');
-        return !!(
-          canvas.getContext('webgl') ||
-          canvas.getContext('experimental-webgl') ||
-          canvas.getContext('webgl2')
-        );
-      } catch {
-        return false;
-      }
-    })();
-
-  return {
-    isMobile: isMobileWidth && !isLandscapeMobile,
-    isTablet: isTabletWidth,
-    isDesktop:
-      isDesktopWidth ||
-      (width >= Breakpoints.tablet && width < Breakpoints.desktop),
-    isLandscapeMobile,
-    isTouchDevice,
-    isLowPerformance,
-    screenWidth: width,
-    screenHeight: height,
-    devicePixelRatio: pixelRatio,
-    orientation: isLandscape ? 'landscape' : 'portrait',
-    isRetinaDisplay: pixelRatio > 1.5,
-    supportsWebGL,
-  };
 };
 
 export default useDeviceDetection;
